@@ -31,18 +31,23 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          cache: pnpm
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+          run_install: false
 
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Check
-        run: npm run check
+        run: pnpm run check
 
       # `npm run build` also writes dist/404.html, which is what makes a shared
       # /event/<id> link load the app instead of GitHub's 404 page.
       - name: Build
-        run: npm run build
+        run: pnpm run build
 
       - uses: actions/configure-pages@v6
 

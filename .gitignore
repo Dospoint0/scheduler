@@ -6,3 +6,5 @@ dist
 
 spacetime.local.json
 .aider*
+
+tsconfig.tsbuildinfo
