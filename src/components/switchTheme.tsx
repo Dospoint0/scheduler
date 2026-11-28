@@ -1,35 +1,18 @@
-import { useEffect, useState } from 'react'
-import { Switch } from '@/components/ui/switch'
-import { Label } from '@/components/ui/label'
-
-type Theme = 'light' | 'dark'
-
-function useTheme() {
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem('theme') as Theme) ?? 'light'
-  )
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark')
-    localStorage.setItem('theme', theme)
-  }, [theme])
-
-  const toggleTheme = () => setTheme(t => t === 'dark' ? 'light' : 'dark')
-
-  return { theme, toggleTheme }
-}
+import { useEffect, useState } from "react";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Moon02Icon, Sun03Icon } from "@hugeicons/core-free-icons";
 
 export function ThemeToggle() {
-  const { theme, toggleTheme } = useTheme()
+  const [dark, setDark] = useState(() => localStorage.getItem("theme") !== "light");
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    localStorage.setItem("theme", dark ? "dark" : "light");
+  }, [dark]);
 
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
   return (
-    <div className="flex items-center gap-2">
-      <Label htmlFor="dark-mode">Dark mode</Label>
-      <Switch
-        id="dark-mode"
-        checked={theme === 'dark'}
-        onCheckedChange={toggleTheme}
-      />
-    </div>
-  )
+    <button type="button" className="theme-toggle" aria-label={label} title={label} onClick={() => setDark(value => !value)}>
+      <HugeiconsIcon icon={dark ? Sun03Icon : Moon02Icon} size={19} />
+    </button>
+  );
 }

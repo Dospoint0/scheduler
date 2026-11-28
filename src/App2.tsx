@@ -1,8 +1,10 @@
 import { useState } from "react";
+import background from "@/assets/videos/background.json";
 import { useNavigate } from "react-router-dom";
 import { useSpacetimeDB } from "spacetimedb/react";
-import { ThemeToggle } from "@/components/switchTheme";
-import { CorrectedHeading } from "@/components/hero"
+import { SiteHeader } from "@/components/SiteHeader";
+import { CorrectedHeading } from "@/components/CorrectedHeading";
+import { Hero } from "@/components/hero";
 import { DayPicker } from "@/components/DayPicker";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -87,7 +89,7 @@ const FAQ_ITEMS = [
     value: "what-is-this",
     question: "What is Some Time Next Week?",
     answer:
-      "Some Time Next Week is a live scheduling tool built for small groups who need to coordinate recurring events — like weekly D&D sessions — without the usual back-and-forth. Create an event, share a link, and everyone marks when they're free. The best time surfaces automatically.",
+      "Some Time Next Week is a live scheduling tool built for small groups who need to coordinate recurring events — like weekly D&D sessions — without the usual back-and-forth. Create an event, share a link, and everyone marks when they're free. The board shows where your availability overlaps.",
   },
   {
     value: "why-spacetimedb",
@@ -99,13 +101,13 @@ const FAQ_ITEMS = [
     value: "how-live-scheduling",
     question: "How does live scheduling actually work?",
     answer:
-      "Once an event is created, participants open their unique link and drag across the times they're available. SpacetimeDB reducers merge everyone's selections server-side and broadcast the updated heatmap to all open sessions simultaneously. The 'best slot' is always up to date.",
+      "Once an event is created, participants open the shared link and click the times they’re available. SpacetimeDB reducers merge everyone's selections server-side and broadcast the updated heatmap to all open sessions simultaneously. The colours show where the group overlaps.",
   },
   {
     value: "accounts",
     question: "Do participants need accounts to respond?",
     answer:
-      "No. Participants receive a direct link to the event and can mark their availability immediately. The organiser is the only person who needs an account, and even that is optional for small one-off events.",
+      "No. Participants receive a direct link to the event and can mark their availability immediately. The organiser can create the event without signing up, too.",
   },
   {
     value: "realtime",
@@ -114,62 +116,6 @@ const FAQ_ITEMS = [
       "Yes. SpacetimeDB pushes every change to all connected clients the moment it's committed. If your DM is watching the scheduler while players fill in their slots, they'll see the heatmap shift live — no need to reload the page or wait for an email summary.",
   },
 ];
-
-// ---------------------------------------------------------------------------
-// Subcomponents
-// ---------------------------------------------------------------------------
-
-function Navbar() {
-  return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/80 backdrop-blur-sm">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-6">
-        <span className="text-sm font-semibold tracking-tight text-foreground">
-          Naif
-        </span>
-
-        <span className="absolute left-1/2 -translate-x-1/2 text-sm font-medium text-muted-foreground hidden sm:block">
-          Some Time Next Week?
-        </span>
-
-        <ThemeToggle />
-      </div>
-    </header>
-  );
-}
-
-/**
- * Renders the hero heading with the intentional strikethrough correction:
- *   "S[a̶→o]me time next week?"
- */
-// function CorrectedHeading() {
-//   return (
-//     <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold tracking-tight text-foreground leading-none select-none">
-//       S
-//       {/* "a" struck through — the "mistake" */}
-//       <span className="relative inline-block">
-//         <span
-//           aria-hidden="true"
-//           className="line-through decoration-2 text-muted-foreground/60"
-//         >
-//           a
-//         </span>
-//         {/* "o" superimposed above — the correction, in the accent colour */}
-//         <span
-//           aria-hidden="true"
-//           className="absolute -top-4 left-1/2 -translate-x-1/2 text-3xl sm:text-4xl font-bold text-primary pointer-events-none"
-//           style={{ lineHeight: 1 }}
-//         >
-//           o
-//         </span>
-//       </span>
-//       me time next week?
-//     </h1>
-//   );
-// }
-
-// ---------------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------------
 
 export default function App() {
   const [eventName, setEventName] = useState("");
@@ -229,111 +175,60 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground antialiased">
-      <Navbar />
-
-      {/* ── Hero + form ─────────────────────────────────────────────────── */}
-      <main className="mx-auto max-w-2xl px-6 py-24 sm:py-32 flex flex-col items-center gap-10">
-
-        {/* Heading */}
-        <div className="text-center flex flex-col items-center gap-5">
-          <CorrectedHeading />
-          <p className="text-base sm:text-lg text-muted-foreground max-w-md leading-relaxed">
-            Enter your event name and desired duration. We'll help everyone find
-            the best time.
-          </p>
-        </div>
-
-        {/* Card */}
-        <div className="w-full rounded-2xl border border-border/60 bg-card shadow-sm p-6 sm:p-8 flex flex-col gap-7 transition-shadow duration-300 hover:shadow-md">
-
-          {/* Event name */}
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="event-name"
-              className="text-sm font-medium text-foreground"
-            >
-              Event name
-            </label>
-            <Input
-              id="event-name"
-              placeholder="Enter the event name"
-              value={eventName}
-              onChange={handleEventNameChange}
-              className="h-10 text-sm"
-            />
+    <div className="landing">
+      <SiteHeader />
+      <main>
+        <Hero />
+        <section id="scheduler" className="workspace-section" aria-labelledby="scheduler-title">
+          <div className="section-intro">
+            <h2 id="scheduler-title">Create an event</h2>
+            <p>Choose a duration and the days that suit your group. You’ll get a link to share.</p>
+            <CorrectedHeading />
           </div>
-
-          {/* Duration */}
-          <div className="flex flex-col gap-4">
-            <label className="text-sm font-medium text-foreground">
-              Duration
-            </label>
-            <Slider
-              min={0}
-              max={MAX_SLIDER_INDEX}
-              step={1}
-              value={[sliderIndex]}
-              onValueChange={handleSliderChange}
-              className="w-full"
-            />
-            <div className="flex justify-between items-center">
-              <span className="text-xs text-muted-foreground">15 minutes</span>
-              <span className="text-sm font-semibold text-primary tabular-nums">
-                {formatDuration(selectedMinutes)}
-              </span>
-              <span className="text-xs text-muted-foreground">4 days</span>
+          <form className="setup-card" onSubmit={event => {
+            event.preventDefault();
+            if (isActive && !creating) handleCreateEvent();
+          }}>
+            <div className="field">
+              <label htmlFor="event-name">Event name</label>
+              <Input id="event-name" placeholder="e.g. Weekly game night" value={eventName}
+                onChange={handleEventNameChange} className="h-11 px-3.5 text-base" />
             </div>
-          </div>
+            <div className="field">
+              <div className="field-heading"><span>Duration</span><output>{formatDuration(selectedMinutes)}</output></div>
+              <Slider min={0} max={MAX_SLIDER_INDEX} step={1} value={[sliderIndex]}
+                thumbLabel="Duration" thumbValueText={formatDuration(selectedMinutes)}
+                onValueChange={handleSliderChange} className="h-6" />
+              <div className="range-labels"><span>15 minutes</span><span>4 days</span></div>
+            </div>
+            <DayPicker selected={selectedDays} onChange={setSelectedDays} />
+            <Button size="lg" type="submit" disabled={!isActive || creating} className="create-button">
+              {creating ? "Creating…" : "Create event"}
+            </Button>
+            {!isActive && <p className="connection-note" role="status">Connecting to the scheduler…</p>}
+            {unavailable && <p className="connection-note" role="alert">{SERVICE_UNAVAILABLE_MESSAGE}</p>}
+          </form>
+        </section>
 
-          {/* Days */}
-          <DayPicker selected={selectedDays} onChange={setSelectedDays} />
-
-          {/* CTA */}
-          <Button
-            size="lg"
-            disabled={!isActive || creating}
-            className="w-full mt-1 text-sm font-semibold tracking-wide transition-all duration-200 hover:scale-[1.015] active:scale-100"
-            onClick={handleCreateEvent}
-          >
-            {creating ? "Creating…" : "Create Event"}
-          </Button>
-
-          {unavailable ? (
-            <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
-              {SERVICE_UNAVAILABLE_MESSAGE}
-            </p>
-          ) : null}
-        </div>
+        <section id="faq" className="workspace-section faq-section" aria-labelledby="faq-title">
+          <div className="section-intro"><h2 id="faq-title">Frequently asked questions</h2></div>
+          <Accordion type="single" collapsible>
+            {FAQ_ITEMS.map(item => (
+              <AccordionItem key={item.value} value={item.value}>
+                <AccordionTrigger className="py-5 text-base hover:no-underline">{item.question}</AccordionTrigger>
+                <AccordionContent className="pb-5 text-base leading-relaxed text-muted-foreground">{item.answer}</AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </section>
       </main>
-
-      {/* ── FAQ ─────────────────────────────────────────────────────────── */}
-      <section className="mx-auto max-w-2xl px-6 pb-24">
-        <h2 className="text-xl font-semibold text-foreground mb-6 text-center tracking-tight">
-          Frequently asked questions
-        </h2>
-
-        <Accordion type="single" collapsible className="w-full space-y-1">
-          {FAQ_ITEMS.map((item) => (
-            <AccordionItem
-              key={item.value}
-              value={item.value}
-              className="rounded-lg border border-border/50 px-4 transition-colors duration-150 hover:border-border"
-            >
-              <AccordionTrigger className="text-sm font-medium text-left py-4 hover:no-underline">
-                {item.question}
-              </AccordionTrigger>
-              <AccordionContent className="text-sm text-muted-foreground pb-4 leading-relaxed">
-                {item.answer}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      </section>
-
-      {/* ── Footer ──────────────────────────────────────────────────────── */}
-      <footer className="border-t border-border/40 py-6 text-center text-xs text-muted-foreground/60">
-        Some Time Next Week? — built with SpacetimeDB
+      <footer className="site-footer">
+        <span>Some Time Next Week? by Naif</span>
+        <span>
+          <a href={background.videoUrl}>Background video</a> by{" "}
+          <a href={background.creatorUrl}>{background.creator}</a>
+        </span>
+        <a href="https://spacetimedb.com/">Built with SpacetimeDB</a>
       </footer>
     </div>
   );

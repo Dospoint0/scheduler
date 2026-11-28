@@ -4,7 +4,7 @@ import { useSpacetimeDB, useTable } from 'spacetimedb/react';
 
 import { DayCard } from '@/components/availability/DayCard';
 import { SessionBar } from '@/components/availability/SessionBar';
-import { ThemeToggle } from '@/components/switchTheme';
+import { SiteHeader } from '@/components/SiteHeader';
 import { Button } from '@/components/ui/button';
 import { buildBoardModel, type AvailabilityRow } from '@/lib/board';
 import { SERVICE_UNAVAILABLE_MESSAGE, isServiceUnavailable } from '@/lib/errors';
@@ -420,18 +420,8 @@ export default function EventPage() {
   };
 
   return (
-    <div className='min-h-screen bg-background text-foreground antialiased'>
-      <header className='sticky top-0 z-50 w-full border-b border-border/40 bg-background/80 backdrop-blur-sm'>
-        <div className='mx-auto flex h-14 max-w-3xl items-center justify-between gap-4 px-6'>
-          <Link to='/' className='text-sm font-semibold tracking-tight hover:text-primary'>
-            Naif
-          </Link>
-          <span className='truncate text-sm font-medium text-muted-foreground'>
-            {event ? event.name : 'Some Time Next Week?'}
-          </span>
-          <ThemeToggle />
-        </div>
-      </header>
+    <div className='board-page min-h-screen text-foreground antialiased'>
+      <SiteHeader eventTitle={event?.name ?? 'Event board'} />
 
       <main className='mx-auto flex max-w-3xl flex-col gap-4 px-6 py-10'>
         {missing ? (

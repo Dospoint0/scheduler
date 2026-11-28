@@ -1,39 +1,24 @@
-import { useEffect, useRef } from "react";
+import { MAX_CONCURRENT } from "@/lib/session";
 
-export function CorrectedHeading() {
-  const oRef = useRef<HTMLSpanElement>(null);
-  const aRef = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      oRef.current?.classList.add("animate-o-fall");
-      aRef.current?.classList.add("animate-a-press");
-    }, 400);
-    return () => clearTimeout(timer);
-  }, []);
-
+export function Hero() {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone?.replace(/_/g, " ");
   return (
-    <h1 className="text-5xl sm:text-6xl md:text-7xl font-bold tracking-tight text-foreground leading-none select-none">
-      S
-      <span className="relative inline-block">
-        {/* "a" — the mistake, gets pressed down */}
-        <span
-          ref={aRef}
-          aria-hidden="true"
-          className="inline-block text-foreground transition-none"
-        >
-          a
-        </span>
-        {/* "o" — same size as heading, falls down onto the "a" */}
-        <span
-          ref={oRef}
-          aria-hidden="true"
-          className="absolute left-1/2 -translate-x-1/2 -top-[1em] font-bold text-primary pointer-events-none leading-none"
-        >
-          o
-        </span>
-      </span>
-      me time next week?
-    </h1>
+    <section className="hero" aria-labelledby="hero-title">
+      <div className="hero-content">
+        <p className="hero-kicker"><span />Live group scheduling<span /></p>
+        <h1 id="hero-title">
+          <span>Time is important;</span>{" "}
+          <strong>Use the fastest<br /> scheduler ever.</strong>
+        </h1>
+        <div className="hero-action">
+          <p>Share a link and find a time<br className="desktop-break" /> that works for everyone.</p>
+          <a className="hero-cta" href="#scheduler">Create an event</a>
+        </div>
+      </div>
+      <div className="hero-meta">
+        <span>Your time zone <b>{timezone || "Local"}</b></span>
+        <span>Up to <b>{MAX_CONCURRENT}</b> participants</span>
+      </div>
+    </section>
   );
 }
