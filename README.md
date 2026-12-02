@@ -26,8 +26,12 @@ Then open http://localhost:5173, create an event and share the link.
 
 Configuring it, the file map and how the logic works: **[DEVELOPMENT.md](./DEVELOPMENT.md)**.
 
-## Scroll background
+## Landing background
 
-Replace `src/assets/videos/herovideo.mp4` and rebuild to change the background. WebM, M4V, MOV, OGV and Ogg sources with the same basename are also supported when the browser can decode them. Scrolling the full page moves through the configured opening segment of the clip. Shorter clips use their full duration. With reduced motion enabled, the video stays on its opening frame and the lettering shows its final spelling.
+Replace `src/assets/photos/background.jpg` and rebuild to change the landing photo. As the creation form approaches, a grid of growing dots reveals a blurred version of the photo. With reduced motion enabled, the blur appears without the growing-dot animation and the lettering shows its final spelling.
 
-Set `maxScrollSeconds` in `src/assets/videos/background.json` to change how many opening seconds scrolling uses. The same file holds the creator’s name, profile link and video link for the footer. Rebuild after editing. To view the production build locally, run `npm run preview` and open the printed `/scheduler/` URL. GitHub Pages updates when the repository’s deployment workflow runs.
+## Meeting ink
+
+Move the pointer to paint the shared meeting background. On touch screens, tap the background to leave ink. With the canvas focused, use the arrow keys and Space. The **Ink** menu in the lower-right corner can switch to **Watch only** or **Hide all ink**. The live leaderboard estimates how much of the screen each participant owns. Newer ink covers earlier marks, and the meeting keeps a rolling history of recent paint. Turn off **Ink minigame** when creating an event to disable it for everyone in that room.
+
+Publish the updated SpacetimeDB module before deploying the frontend so meeting boards can subscribe to the ink table.

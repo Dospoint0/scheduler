@@ -50,6 +50,32 @@ export const GlobalCreationLimit = __t.object("GlobalCreationLimit", {
 });
 export type GlobalCreationLimit = __Infer<typeof GlobalCreationLimit>;
 
+export const InkBatch = __t.object("InkBatch", {
+  id: __t.string(),
+  eventId: __t.string(),
+  identity: __t.identity(),
+  sequence: __t.u64(),
+  points: __t.array(__t.u16()),
+});
+export type InkBatch = __Infer<typeof InkBatch>;
+
+export const InkBoard = __t.object("InkBoard", {
+  eventId: __t.string(),
+  sequence: __t.u64(),
+});
+export type InkBoard = __Infer<typeof InkBoard>;
+
+export const InkDisabledEvent = __t.object("InkDisabledEvent", {
+  eventId: __t.string(),
+});
+export type InkDisabledEvent = __Infer<typeof InkDisabledEvent>;
+
+export const InkRate = __t.object("InkRate", {
+  participantId: __t.u64(),
+  paintedAt: __t.timestamp(),
+});
+export type InkRate = __Infer<typeof InkRate>;
+
 export const Participant = __t.object("Participant", {
   id: __t.u64(),
   eventId: __t.string(),

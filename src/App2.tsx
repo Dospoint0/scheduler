@@ -1,5 +1,6 @@
 import { useState } from "react";
-import background from "@/assets/videos/background.json";
+import { Switch } from "@/components/ui/switch";
+import { ScrollBackground } from "@/components/ScrollBackground";
 import { useNavigate } from "react-router-dom";
 import { useSpacetimeDB } from "spacetimedb/react";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -121,9 +122,9 @@ export default function App() {
   const [eventName, setEventName] = useState("");
   const [sliderIndex, setSliderIndex] = useState(DEFAULT_SLIDER_INDEX);
   const [selectedDays, setSelectedDays] = useState<number[]>(() => [0, 1, 2, 3, 4, 5, 6]);
+  const [inkEnabled, setInkEnabled] = useState(true);
   const [creating, setCreating] = useState(false);
-  /** Set only when the server refused for a capacity reason; see `lib/errors`. */
-  const [unavailable, setUnavailable] = useState(false);
+  const [creationError, setCreationError] = useState<string | null>(null);
   const navigate = useNavigate();
   const { isActive, getConnection } = useSpacetimeDB();
 
@@ -144,42 +145,37 @@ export default function App() {
     const id = newEventId();
     const name = eventName.trim() || "Untitled event";
     setCreating(true);
-    setUnavailable(false);
+    setCreationError(null);
 
     // The navigation waits for the round trip now, so a refusal is reported
     // here where the user can retry instead of on a page for an event that was
     // never created. A normal creation is one fast call, so this is not felt.
-    connection.reducers
-      .createEvent({
-        id,
-        name,
-        durationMinutes: selectedMinutes,
-        days: new Uint8Array(selectedDays),
-      })
+    const create = inkEnabled ? connection.reducers.createEvent : connection.reducers.createEventWithoutInk;
+    create({
+      id,
+      name,
+      durationMinutes: selectedMinutes,
+      days: new Uint8Array(selectedDays),
+    })
       .then(() => {
         navigate(`/event/${id}`);
       })
       .catch((error: unknown) => {
         console.error("Could not create the event", error);
         setCreating(false);
-        if (isServiceUnavailable(error)) {
-          // Which limit was hit, if any, stays in the console: the page says
-          // the same thing whether the server is rate-limiting or otherwise
-          // out of room.
-          setUnavailable(true);
-          return;
-        }
-        // Anything else is the missing-event screen's to explain.
-        navigate(`/event/${id}`);
+        setCreationError(isServiceUnavailable(error)
+          ? SERVICE_UNAVAILABLE_MESSAGE
+          : "Couldn’t create the event. Please try again.");
       });
   }
 
   return (
     <div className="landing">
+      <ScrollBackground />
       <SiteHeader />
       <main>
         <Hero />
-        <section id="scheduler" className="workspace-section" aria-labelledby="scheduler-title">
+        <section id="scheduler" tabIndex={-1} className="workspace-section" aria-labelledby="scheduler-title">
           <div className="section-intro">
             <h2 id="scheduler-title">Create an event</h2>
             <p>Choose a duration and the days that suit your group. You’ll get a link to share.</p>
@@ -202,11 +198,19 @@ export default function App() {
               <div className="range-labels"><span>15 minutes</span><span>4 days</span></div>
             </div>
             <DayPicker selected={selectedDays} onChange={setSelectedDays} />
+            <div className="ink-setting">
+              <div>
+                <label htmlFor="event-ink">Ink minigame</label>
+                <p id="event-ink-help">Let participants paint the meeting background.</p>
+              </div>
+              <Switch id="event-ink" checked={inkEnabled} onCheckedChange={setInkEnabled}
+                aria-describedby="event-ink-help" />
+            </div>
             <Button size="lg" type="submit" disabled={!isActive || creating} className="create-button">
               {creating ? "Creating…" : "Create event"}
             </Button>
             {!isActive && <p className="connection-note" role="status">Connecting to the scheduler…</p>}
-            {unavailable && <p className="connection-note" role="alert">{SERVICE_UNAVAILABLE_MESSAGE}</p>}
+            {creationError && <p className="connection-note" role="alert">{creationError}</p>}
           </form>
         </section>
 
@@ -224,10 +228,9 @@ export default function App() {
       </main>
       <footer className="site-footer">
         <span>Some Time Next Week? by Naif</span>
-        <span>
-          <a href={background.videoUrl}>Background video</a> by{" "}
-          <a href={background.creatorUrl}>{background.creator}</a>
-        </span>
+        <a href="https://www.pexels.com/photo/trains-passing-through-a-subway-station-platform-4503023/">
+          Background photo by Szabó Viktor on Pexels
+        </a>
         <a href="https://spacetimedb.com/">Built with SpacetimeDB</a>
       </footer>
     </div>

@@ -7,14 +7,18 @@ import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
 import CreateEventReducer from "../create_event_reducer";
+import CreateEventWithoutInkReducer from "../create_event_without_ink_reducer";
 import JoinSessionReducer from "../join_session_reducer";
 import KickParticipantReducer from "../kick_participant_reducer";
+import PaintInkReducer from "../paint_ink_reducer";
 import SetDayAvailabilityReducer from "../set_day_availability_reducer";
 import SetParticipantNameReducer from "../set_participant_name_reducer";
 
 export type CreateEventParams = __Infer<typeof CreateEventReducer>;
+export type CreateEventWithoutInkParams = __Infer<typeof CreateEventWithoutInkReducer>;
 export type JoinSessionParams = __Infer<typeof JoinSessionReducer>;
 export type KickParticipantParams = __Infer<typeof KickParticipantReducer>;
+export type PaintInkParams = __Infer<typeof PaintInkReducer>;
 export type SetDayAvailabilityParams = __Infer<typeof SetDayAvailabilityReducer>;
 export type SetParticipantNameParams = __Infer<typeof SetParticipantNameReducer>;
 

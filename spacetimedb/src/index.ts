@@ -1,5 +1,5 @@
 import { ScheduleAt } from 'spacetimedb';
-import { SenderError, schema, table, t } from 'spacetimedb/server';
+import { SenderError, schema, table, t, type InferSchema, type ReducerCtx } from 'spacetimedb/server';
 
 /**
  * A contiguous run of available time, expressed in minutes from the
@@ -181,6 +181,40 @@ const globalCreationLimit = table(
 /** The only row `globalCreationLimit` ever holds. */
 const GLOBAL_LIMIT_ROW_ID = 1;
 
+// Existing events are paintable unless their creator opted out at creation.
+const inkDisabledEvent = table(
+  { name: 'ink_disabled_event', public: true },
+  { eventId: t.string().primaryKey() }
+);
+
+const inkBatch = table(
+  {
+    name: 'ink_batch',
+    public: true,
+    indexes: [{ accessor: 'by_event', algorithm: 'btree', columns: ['eventId'] }],
+  },
+  {
+    id: t.string().primaryKey(),
+    eventId: t.string(),
+    identity: t.identity(),
+    sequence: t.u64(),
+    points: t.array(t.u16()),
+  }
+);
+
+const inkBoard = table(
+  { name: 'ink_board' },
+  { eventId: t.string().primaryKey(), sequence: t.u64() }
+);
+
+const inkRate = table(
+  { name: 'ink_rate' },
+  { participantId: t.u64().primaryKey(), paintedAt: t.timestamp() }
+);
+
+const INK_HISTORY = 320n;
+const INK_MAX_COORDINATE = 1000;
+
 const spacetimedb = schema({
   event,
   participant,
@@ -189,6 +223,10 @@ const spacetimedb = schema({
   sweepTimer,
   eventCreationLimit,
   globalCreationLimit,
+  inkDisabledEvent,
+  inkBatch,
+  inkBoard,
+  inkRate,
 });
 export default spacetimedb;
 
@@ -335,11 +373,17 @@ function deleteSession(ctx: any, eventId: string) {
     ctx.db.availability.id.delete(row.id);
   }
   for (const row of [...ctx.db.participant.by_event.filter(eventId)]) {
+    ctx.db.inkRate.participantId.delete(row.id);
     ctx.db.participant.id.delete(row.id);
   }
   for (const row of [...ctx.db.sessionConnection.by_event.filter(eventId)]) {
     ctx.db.sessionConnection.connectionId.delete(row.connectionId);
   }
+  for (const row of [...ctx.db.inkBatch.by_event.filter(eventId)]) {
+    ctx.db.inkBatch.id.delete(row.id);
+  }
+  ctx.db.inkBoard.eventId.delete(eventId);
+  ctx.db.inkDisabledEvent.eventId.delete(eventId);
   ctx.db.event.id.delete(eventId);
 }
 
@@ -356,118 +400,130 @@ function normalizeDays(days: readonly number[]): number[] {
   return [...unique].sort((left, right) => left - right);
 }
 
-export const createEvent = spacetimedb.reducer(
-  { id: t.string(), name: t.string(), durationMinutes: t.u32(), days: t.array(t.u8()) },
-  (ctx, { id, name, durationMinutes, days }) => {
-    const eventId = id.trim();
-    if (eventId.length === 0 || eventId.length > MAX_EVENT_ID_LENGTH) {
-      throw new SenderError(`event id must be 1-${MAX_EVENT_ID_LENGTH} characters`);
-    }
-    if (ctx.db.event.id.find(eventId)) {
-      throw new SenderError('an event with this id already exists');
-    }
+const eventCreationParams = { id: t.string(), name: t.string(), durationMinutes: t.u32(), days: t.array(t.u8()) };
 
-    const eventName = name.trim();
-    if (eventName.length === 0 || eventName.length > MAX_EVENT_NAME_LENGTH) {
-      throw new SenderError(`event name must be 1-${MAX_EVENT_NAME_LENGTH} characters`);
-    }
-    if (durationMinutes < MIN_DURATION_MINUTES || durationMinutes > MAX_DURATION_MINUTES) {
-      throw new SenderError(`duration must be between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes`);
-    }
-    // Checked before the loop below so a huge array costs a comparison, not a walk.
-    if (days.length > MAX_DAYS_PER_REQUEST) {
-      throw new SenderError(`days must list at most ${MAX_DAYS_PER_REQUEST} weekdays`);
-    }
-    const normalizedDays = normalizeDays(days);
-
-    const now = ctx.timestamp.microsSinceUnixEpoch;
-
-    // The database's budget first: it is one lookup, and it is the limit a
-    // single abuser is most likely to run into on everyone else's behalf.
-    const globalRow = ctx.db.globalCreationLimit.id.find(GLOBAL_LIMIT_ROW_ID);
-    const [globalHourBucket, globalHourCount] = countInBucket(
-      now,
-      MICROS_PER_HOUR,
-      globalRow?.hourBucket ?? 0n,
-      globalRow?.hourCount ?? 0
-    );
-    if (globalHourCount >= MAX_GLOBAL_CREATIONS_PER_HOUR) {
-      refuseCreation(`global hourly limit of ${MAX_GLOBAL_CREATIONS_PER_HOUR} reached`);
-    }
-    const [globalDayBucket, globalDayCount] = countInBucket(
-      now,
-      MICROS_PER_DAY,
-      globalRow?.dayBucket ?? 0n,
-      globalRow?.dayCount ?? 0
-    );
-    if (globalDayCount >= MAX_GLOBAL_CREATIONS_PER_DAY) {
-      refuseCreation(`global daily limit of ${MAX_GLOBAL_CREATIONS_PER_DAY} reached`);
-    }
-
-    // Then this identity's own budget. `sender` is the only identity here; it
-    // comes from the connection, never from an argument.
-    const limitRow = ctx.db.eventCreationLimit.identity.find(ctx.sender);
-    const [hourBucket, hourCount] = countInBucket(
-      now,
-      MICROS_PER_HOUR,
-      limitRow?.hourBucket ?? 0n,
-      limitRow?.hourCount ?? 0
-    );
-    if (hourCount >= MAX_IDENTITY_CREATIONS_PER_HOUR) {
-      refuseCreation(`hourly limit of ${MAX_IDENTITY_CREATIONS_PER_HOUR} reached for ${ctx.sender.toHexString()}`);
-    }
-    const [dayBucket, dayCount] = countInBucket(
-      now,
-      MICROS_PER_DAY,
-      limitRow?.dayBucket ?? 0n,
-      limitRow?.dayCount ?? 0
-    );
-    if (dayCount >= MAX_IDENTITY_CREATIONS_PER_DAY) {
-      refuseCreation(`daily limit of ${MAX_IDENTITY_CREATIONS_PER_DAY} reached for ${ctx.sender.toHexString()}`);
-    }
-
-    // Live events, counted from the table itself: whatever the sweep removes
-    // stops counting, so an abandoned event gives its slot back on its own.
-    const activeEvents = [...ctx.db.event.by_creator.filter(ctx.sender)].length;
-    if (activeEvents >= MAX_ACTIVE_EVENTS_PER_IDENTITY) {
-      refuseCreation(
-        `${activeEvents} live events already held by ${ctx.sender.toHexString()} (limit ${MAX_ACTIVE_EVENTS_PER_IDENTITY})`
-      );
-    }
-
-    ctx.db.event.insert({
-      id: eventId,
-      name: eventName,
-      durationMinutes,
-      creator: ctx.sender,
-      days: normalizedDays,
-      createdAt: ctx.timestamp,
-      emptySince: ctx.timestamp,
-    });
-
-    // Counters move last, and only for a creation that happened. A rejection
-    // above rolls the whole transaction back, so a refused call costs nothing.
-    const nextGlobalRow = {
-      id: GLOBAL_LIMIT_ROW_ID,
-      hourBucket: globalHourBucket,
-      hourCount: globalHourCount + 1,
-      dayBucket: globalDayBucket,
-      dayCount: globalDayCount + 1,
-    };
-    if (globalRow) ctx.db.globalCreationLimit.id.update(nextGlobalRow);
-    else ctx.db.globalCreationLimit.insert(nextGlobalRow);
-
-    const nextLimitRow = {
-      identity: ctx.sender,
-      hourBucket,
-      hourCount: hourCount + 1,
-      dayBucket,
-      dayCount: dayCount + 1,
-    };
-    if (limitRow) ctx.db.eventCreationLimit.identity.update(nextLimitRow);
-    else ctx.db.eventCreationLimit.insert(nextLimitRow);
+function insertEvent(
+  ctx: ReducerCtx<InferSchema<typeof spacetimedb>>,
+  { id, name, durationMinutes, days }: { id: string; name: string; durationMinutes: number; days: readonly number[] },
+  inkEnabled: boolean
+) {
+  const eventId = id.trim();
+  if (eventId.length === 0 || eventId.length > MAX_EVENT_ID_LENGTH) {
+    throw new SenderError(`event id must be 1-${MAX_EVENT_ID_LENGTH} characters`);
   }
-);
+  if (ctx.db.event.id.find(eventId)) {
+    throw new SenderError('an event with this id already exists');
+  }
+
+  const eventName = name.trim();
+  if (eventName.length === 0 || eventName.length > MAX_EVENT_NAME_LENGTH) {
+    throw new SenderError(`event name must be 1-${MAX_EVENT_NAME_LENGTH} characters`);
+  }
+  if (durationMinutes < MIN_DURATION_MINUTES || durationMinutes > MAX_DURATION_MINUTES) {
+    throw new SenderError(`duration must be between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes`);
+  }
+  // Checked before the loop below so a huge array costs a comparison, not a walk.
+  if (days.length > MAX_DAYS_PER_REQUEST) {
+    throw new SenderError(`days must list at most ${MAX_DAYS_PER_REQUEST} weekdays`);
+  }
+  const normalizedDays = normalizeDays(days);
+
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+
+  // The database's budget first: it is one lookup, and it is the limit a
+  // single abuser is most likely to run into on everyone else's behalf.
+  const globalRow = ctx.db.globalCreationLimit.id.find(GLOBAL_LIMIT_ROW_ID);
+  const [globalHourBucket, globalHourCount] = countInBucket(
+    now,
+    MICROS_PER_HOUR,
+    globalRow?.hourBucket ?? 0n,
+    globalRow?.hourCount ?? 0
+  );
+  if (globalHourCount >= MAX_GLOBAL_CREATIONS_PER_HOUR) {
+    refuseCreation(`global hourly limit of ${MAX_GLOBAL_CREATIONS_PER_HOUR} reached`);
+  }
+  const [globalDayBucket, globalDayCount] = countInBucket(
+    now,
+    MICROS_PER_DAY,
+    globalRow?.dayBucket ?? 0n,
+    globalRow?.dayCount ?? 0
+  );
+  if (globalDayCount >= MAX_GLOBAL_CREATIONS_PER_DAY) {
+    refuseCreation(`global daily limit of ${MAX_GLOBAL_CREATIONS_PER_DAY} reached`);
+  }
+
+  // Then this identity's own budget. `sender` is the only identity here; it
+  // comes from the connection, never from an argument.
+  const limitRow = ctx.db.eventCreationLimit.identity.find(ctx.sender);
+  const [hourBucket, hourCount] = countInBucket(
+    now,
+    MICROS_PER_HOUR,
+    limitRow?.hourBucket ?? 0n,
+    limitRow?.hourCount ?? 0
+  );
+  if (hourCount >= MAX_IDENTITY_CREATIONS_PER_HOUR) {
+    refuseCreation(`hourly limit of ${MAX_IDENTITY_CREATIONS_PER_HOUR} reached for ${ctx.sender.toHexString()}`);
+  }
+  const [dayBucket, dayCount] = countInBucket(
+    now,
+    MICROS_PER_DAY,
+    limitRow?.dayBucket ?? 0n,
+    limitRow?.dayCount ?? 0
+  );
+  if (dayCount >= MAX_IDENTITY_CREATIONS_PER_DAY) {
+    refuseCreation(`daily limit of ${MAX_IDENTITY_CREATIONS_PER_DAY} reached for ${ctx.sender.toHexString()}`);
+  }
+
+  // Live events, counted from the table itself: whatever the sweep removes
+  // stops counting, so an abandoned event gives its slot back on its own.
+  const activeEvents = [...ctx.db.event.by_creator.filter(ctx.sender)].length;
+  if (activeEvents >= MAX_ACTIVE_EVENTS_PER_IDENTITY) {
+    refuseCreation(
+      `${activeEvents} live events already held by ${ctx.sender.toHexString()} (limit ${MAX_ACTIVE_EVENTS_PER_IDENTITY})`
+    );
+  }
+
+  ctx.db.event.insert({
+    id: eventId,
+    name: eventName,
+    durationMinutes,
+    creator: ctx.sender,
+    days: normalizedDays,
+    createdAt: ctx.timestamp,
+    emptySince: ctx.timestamp,
+  });
+
+  // Counters move last, and only for a creation that happened. A rejection
+  // above rolls the whole transaction back, so a refused call costs nothing.
+  const nextGlobalRow = {
+    id: GLOBAL_LIMIT_ROW_ID,
+    hourBucket: globalHourBucket,
+    hourCount: globalHourCount + 1,
+    dayBucket: globalDayBucket,
+    dayCount: globalDayCount + 1,
+  };
+  if (globalRow) ctx.db.globalCreationLimit.id.update(nextGlobalRow);
+  else ctx.db.globalCreationLimit.insert(nextGlobalRow);
+
+  const nextLimitRow = {
+    identity: ctx.sender,
+    hourBucket,
+    hourCount: hourCount + 1,
+    dayBucket,
+    dayCount: dayCount + 1,
+  };
+  if (limitRow) ctx.db.eventCreationLimit.identity.update(nextLimitRow);
+  else ctx.db.eventCreationLimit.insert(nextLimitRow);
+  if (!inkEnabled) ctx.db.inkDisabledEvent.insert({ eventId });
+}
+
+export const createEvent = spacetimedb.reducer(eventCreationParams, (ctx, args) => {
+  insertEvent(ctx, args, true);
+});
+
+export const createEventWithoutInk = spacetimedb.reducer(eventCreationParams, (ctx, args) => {
+  insertEvent(ctx, args, false);
+});
 
 /**
  * Takes a seat in an event, called by every client as soon as it opens one.
@@ -560,13 +616,50 @@ export const kickParticipant = spacetimedb.reducer(
       if (row.identity.equals(identity)) ctx.db.availability.id.delete(row.id);
     }
     for (const row of [...ctx.db.participant.by_event.filter(eventId)]) {
-      if (row.identity.equals(identity)) ctx.db.participant.id.delete(row.id);
+      if (!row.identity.equals(identity)) continue;
+    ctx.db.inkRate.participantId.delete(row.id);
+    ctx.db.participant.id.delete(row.id);
     }
     for (const row of [...ctx.db.sessionConnection.by_event.filter(eventId)]) {
       if (row.identity.equals(identity)) {
         ctx.db.sessionConnection.connectionId.delete(row.connectionId);
       }
     }
+  }
+);
+
+/** Stores a short batch of x/y pairs, keeping a bounded rolling canvas per room. */
+export const paintInk = spacetimedb.reducer(
+  { eventId: t.string(), points: t.array(t.u16()) },
+  (ctx, { eventId, points }) => {
+    if (points.length < 2 || points.length > 48 || points.length % 2 !== 0 ||
+        points.some(point => point > INK_MAX_COORDINATE)) {
+      throw new SenderError('invalid ink points');
+    }
+
+    const seat = ctx.connectionId && ctx.db.sessionConnection.connectionId.find(ctx.connectionId);
+    const painter = seat?.eventId === eventId && findParticipant(ctx, eventId, ctx.sender);
+    if (!painter) throw new SenderError('join the session before painting');
+    if (ctx.db.inkDisabledEvent.eventId.find(eventId)) throw new SenderError('ink is off for this event');
+
+    const rate = ctx.db.inkRate.participantId.find(painter.id);
+    if (rate && ctx.timestamp.microsSinceUnixEpoch - rate.paintedAt.microsSinceUnixEpoch < 100_000n) {
+      throw new SenderError('painting too quickly');
+    }
+    const nextRate = { participantId: painter.id, paintedAt: ctx.timestamp };
+    if (rate) ctx.db.inkRate.participantId.update(nextRate);
+    else ctx.db.inkRate.insert(nextRate);
+
+    const board = ctx.db.inkBoard.eventId.find(eventId);
+    const sequence = (board?.sequence ?? 0n) + 1n;
+    const nextBoard = { eventId, sequence };
+    if (board) ctx.db.inkBoard.eventId.update(nextBoard);
+    else ctx.db.inkBoard.insert(nextBoard);
+
+    const id = `${eventId}:${sequence % INK_HISTORY}`;
+    const batch = { id, eventId, sequence, points, identity: ctx.sender };
+    if (sequence > INK_HISTORY) ctx.db.inkBatch.id.update(batch);
+    else ctx.db.inkBatch.insert(batch);
   }
 );
 

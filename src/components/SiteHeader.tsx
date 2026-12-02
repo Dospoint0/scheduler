@@ -15,7 +15,10 @@ export function SiteHeader({ eventTitle }: { eventTitle?: string }) {
             <a href="#faq">FAQ</a>
           </nav>
         ) : <span className="board-title">{eventTitle}</span>}
-        <ThemeToggle />
+        <div className="header-actions">
+          <a className="more-by-me" href="https://naiflohani.com">More By Me</a>
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

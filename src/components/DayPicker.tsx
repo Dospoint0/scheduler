@@ -41,14 +41,16 @@ export function DayPicker({ selected, onChange }: DayPickerProps) {
   return (
     <div className='flex flex-col gap-3'>
       <div className='flex flex-wrap items-center justify-between gap-2'>
-        <span className='text-sm font-medium text-foreground'>Days</span>
+        <span className='text-[.95rem] font-semibold text-foreground'>Days</span>
         <div className='flex flex-wrap gap-2'>
           {PRESETS.map((preset) => (
             <Button
               key={preset.label}
               type='button'
               variant='outline'
-              size='xs'
+              size='sm'
+              className='min-h-10 px-3 text-sm'
+              aria-pressed={chosen.size === preset.days.length && preset.days.every(day => chosen.has(day))}
               onClick={() => onChange([...preset.days])}
             >
               {preset.label}
@@ -57,7 +59,7 @@ export function DayPicker({ selected, onChange }: DayPickerProps) {
         </div>
       </div>
 
-      <div className='grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4'>
+      <div className='grid grid-cols-2 gap-x-4 gap-y-1 xl:grid-cols-4'>
         {DAY_NAMES.map((name, dayIndex) => {
           const checked = chosen.has(dayIndex);
           const lastOne = checked && chosen.size === 1;
@@ -65,7 +67,7 @@ export function DayPicker({ selected, onChange }: DayPickerProps) {
             <label
               key={name}
               title={lastOne ? 'An event needs at least one day' : undefined}
-              className='flex cursor-pointer items-center gap-2 text-sm text-foreground'
+              className='flex min-h-10 cursor-pointer items-center gap-2 text-sm text-foreground'
             >
               <input
                 type='checkbox'

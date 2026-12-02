@@ -286,11 +286,11 @@ export function rangesBetween(boundaries: readonly number[]): Range[] {
  * middle legible instead of blending the ends through brown.
  */
 const COLOUR_STOPS: ReadonlyArray<{ at: number; channels: readonly [number, number, number] }> = [
-  { at: 0, channels: [0, 72, 51] },
-  { at: 0.25, channels: [22, 88, 50] },
-  { at: 0.5, channels: [38, 92, 50] },
-  { at: 0.75, channels: [84, 70, 45] },
-  { at: 1, channels: [142, 71, 45] },
+  { at: 0, channels: [10, 51, 48] },
+  { at: 0.25, channels: [27, 65, 49] },
+  { at: 0.5, channels: [43, 74, 53] },
+  { at: 0.75, channels: [105, 28, 49] },
+  { at: 1, channels: [165, 46, 38] },
 ];
 
 /** Colour for an availability ratio, snapping exactly onto each anchor. */

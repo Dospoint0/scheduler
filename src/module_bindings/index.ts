@@ -35,8 +35,10 @@ import {
 
 // Import all reducer arg schemas
 import CreateEventReducer from "./create_event_reducer";
+import CreateEventWithoutInkReducer from "./create_event_without_ink_reducer";
 import JoinSessionReducer from "./join_session_reducer";
 import KickParticipantReducer from "./kick_participant_reducer";
+import PaintInkReducer from "./paint_ink_reducer";
 import SetDayAvailabilityReducer from "./set_day_availability_reducer";
 import SetParticipantNameReducer from "./set_participant_name_reducer";
 
@@ -45,6 +47,8 @@ import SetParticipantNameReducer from "./set_participant_name_reducer";
 // Import all table schema definitions
 import AvailabilityRow from "./availability_table";
 import EventRow from "./event_table";
+import InkBatchRow from "./ink_batch_table";
+import InkDisabledEventRow from "./ink_disabled_event_table";
 import ParticipantRow from "./participant_table";
 import SessionConnectionRow from "./session_connection_table";
 
@@ -80,6 +84,31 @@ const tablesSchema = __schema({
       { name: 'event_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, EventRow),
+  inkBatch: __table({
+    name: 'ink_batch',
+    indexes: [
+      { accessor: 'by_event', name: 'ink_batch_event_id_idx_btree', algorithm: 'btree', columns: [
+        'eventId',
+      ] },
+      { accessor: 'id', name: 'ink_batch_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'ink_batch_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, InkBatchRow),
+  inkDisabledEvent: __table({
+    name: 'ink_disabled_event',
+    indexes: [
+      { accessor: 'eventId', name: 'ink_disabled_event_event_id_idx_btree', algorithm: 'btree', columns: [
+        'eventId',
+      ] },
+    ],
+    constraints: [
+      { name: 'ink_disabled_event_event_id_key', constraint: 'unique', columns: ['eventId'] },
+    ],
+  }, InkDisabledEventRow),
   participant: __table({
     name: 'participant',
     indexes: [
@@ -113,8 +142,10 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("create_event", CreateEventReducer),
+  __reducerSchema("create_event_without_ink", CreateEventWithoutInkReducer),
   __reducerSchema("join_session", JoinSessionReducer),
   __reducerSchema("kick_participant", KickParticipantReducer),
+  __reducerSchema("paint_ink", PaintInkReducer),
   __reducerSchema("set_day_availability", SetDayAvailabilityReducer),
   __reducerSchema("set_participant_name", SetParticipantNameReducer),
 );

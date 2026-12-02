@@ -4,6 +4,7 @@ import { useSpacetimeDB, useTable } from 'spacetimedb/react';
 
 import { DayCard } from '@/components/availability/DayCard';
 import { SessionBar } from '@/components/availability/SessionBar';
+import { MeetingInk } from '@/components/MeetingInk';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Button } from '@/components/ui/button';
 import { buildBoardModel, type AvailabilityRow } from '@/lib/board';
@@ -423,7 +424,7 @@ export default function EventPage() {
     <div className='board-page min-h-screen text-foreground antialiased'>
       <SiteHeader eventTitle={event?.name ?? 'Event board'} />
 
-      <main className='mx-auto flex max-w-3xl flex-col gap-4 px-6 py-10'>
+      <main className='board-content mx-auto flex max-w-3xl flex-col gap-4 px-6 py-10'>
         {missing ? (
           <section className='rounded-xl border border-border/60 bg-card p-8 text-center shadow-sm'>
             <h1 className='text-lg font-semibold'>This session is over</h1>
@@ -482,7 +483,7 @@ export default function EventPage() {
               </p>
             ) : null}
 
-            <section className='flex flex-col gap-3'>
+            <section className='board-summary flex flex-col gap-3'>
               <div className='flex flex-wrap items-end justify-between gap-3'>
                 <div>
                   <h1 className='text-2xl font-semibold tracking-tight'>{event.name}</h1>
@@ -520,6 +521,15 @@ export default function EventPage() {
                 ))}
               </div>
             </section>
+
+            <MeetingInk
+              key={event.id}
+              eventId={event.id}
+              identity={myIdentity}
+              connection={connection}
+              canPaint={seated && isActive && !!connection}
+              names={names}
+            />
 
             <div className='flex flex-col gap-3'>
               {board.days

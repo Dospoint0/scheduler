@@ -6,7 +6,6 @@ import { SpacetimeDBProvider } from 'spacetimedb/react';
 import { DbConnection, ErrorContext } from './module_bindings/index.ts';
 import EventPage from './pages/EventPage.tsx';
 import LandingPage from './App2.tsx';
-import { ScrollBackground } from './components/ScrollBackground';
 import './index.css'
 
 const HOST = import.meta.env.VITE_SPACETIMEDB_HOST ?? 'ws://localhost:3000';
@@ -41,7 +40,6 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SpacetimeDBProvider connectionBuilder={connectionBuilder}>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <ScrollBackground />
         <Routes>
           <Route path='/' element={<LandingPage />} />
           <Route path='/event/:eventId' element={<EventPage />} />

@@ -1,50 +1,33 @@
-import { useEffect, useRef } from "react";
-import { maxScrollSeconds } from "@/assets/videos/background.json";
+import { useEffect, useRef, type CSSProperties } from "react";
+import background from "@/assets/photos/background.jpg";
 import { observePageScroll } from "@/lib/scroll";
 
-const sources = Object.values(import.meta.glob<string>(
-  "../assets/videos/herovideo.{webm,mp4,m4v,mov,ogv,ogg}",
-  { eager: true, import: "default", query: "?url&no-inline" }
-));
+// The opaque part of a dot reaches the corner of its 24px tile at this radius.
+const FULL_RADIUS = 12 * Math.SQRT2 + 1;
 
 export function ScrollBackground() {
-  const ref = useRef<HTMLVideoElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const video = ref.current;
-    if (!video) return;
+    const grid = gridRef.current;
+    if (!grid) return;
 
-    let lastTarget: number | undefined;
     const scroll = observePageScroll(reducedMotion => {
-      // Finish decoding the outstanding seek before requesting the newest position.
-      if (!Number.isFinite(video.duration) || !video.duration || video.seeking) return;
       const page = document.scrollingElement ?? document.documentElement;
-      const distance = page.scrollHeight - page.clientHeight;
-      const fraction = distance > 0 ? Math.min(1, Math.max(0, page.scrollTop / distance)) : 0;
-      const scrollDuration = Math.max(0, Math.min(video.duration, maxScrollSeconds));
-      // Keep the bottom of the page inside the final frame of the selected interval.
-      const lastTime = Math.max(0, scrollDuration - 0.000001);
-      const target = reducedMotion ? 0 : Math.min(lastTime, fraction * scrollDuration);
-      if (target === lastTarget) return;
-      lastTarget = target;
-      if (video.currentTime !== target) video.currentTime = target;
+      const viewport = page.clientHeight;
+      const end = Math.min(viewport, page.scrollHeight - viewport);
+      const start = Math.min(32, end / 4);
+      const progress = end > 0 ? Math.max(0, Math.min(1, (page.scrollTop - start) / (end - start))) : 0;
+      const eased = reducedMotion ? Number(progress === 1) : progress * progress * (3 - 2 * progress);
+      grid.style.setProperty("--dot-radius", `${FULL_RADIUS * eased}px`);
     });
 
-    const events = ["loadedmetadata", "loadeddata", "durationchange", "seeked"];
-    events.forEach(event => video.addEventListener(event, scroll.refresh));
-    return () => {
-      events.forEach(event => video.removeEventListener(event, scroll.refresh));
-      scroll.disconnect();
-    };
+    return scroll.disconnect;
   }, []);
 
   return (
-    <div className="scroll-background" aria-hidden="true">
-      {sources.length > 0 && (
-        <video ref={ref} muted playsInline preload="auto" disablePictureInPicture>
-          {sources.map(src => <source key={src} src={src} />)}
-        </video>
-      )}
+    <div className="scroll-background" aria-hidden="true" style={{ "--landing-photo": `url(${background})` } as CSSProperties}>
+      <div className="scroll-background-grid" ref={gridRef} />
     </div>
   );
 }

@@ -141,16 +141,16 @@ assert.deepEqual(rangesBetween(boundariesFor([240], barEdges(WIDE_LAYOUT))), [
 
 // Five anchors, each hit exactly, with the ends clamped.
 assert.deepEqual(COLOUR_STOP_RATIOS, [0, 0.25, 0.5, 0.75, 1]);
-assert.equal(availabilityColor(0), 'hsl(0 72% 51%)');
-assert.equal(availabilityColor(0.25), 'hsl(22 88% 50%)');
-assert.equal(availabilityColor(0.5), 'hsl(38 92% 50%)');
-assert.equal(availabilityColor(0.75), 'hsl(84 70% 45%)');
-assert.equal(availabilityColor(1), 'hsl(142 71% 45%)');
-assert.equal(availabilityColor(Number.NaN), 'hsl(0 72% 51%)');
-assert.equal(availabilityColor(-1), 'hsl(0 72% 51%)');
-assert.equal(availabilityColor(2), 'hsl(142 71% 45%)');
+assert.equal(availabilityColor(0), 'hsl(10 51% 48%)');
+assert.equal(availabilityColor(0.25), 'hsl(27 65% 49%)');
+assert.equal(availabilityColor(0.5), 'hsl(43 74% 53%)');
+assert.equal(availabilityColor(0.75), 'hsl(105 28% 49%)');
+assert.equal(availabilityColor(1), 'hsl(165 46% 38%)');
+assert.equal(availabilityColor(Number.NaN), 'hsl(10 51% 48%)');
+assert.equal(availabilityColor(-1), 'hsl(10 51% 48%)');
+assert.equal(availabilityColor(2), 'hsl(165 46% 38%)');
 // Halfway between the first two anchors.
-assert.equal(availabilityColor(0.125), 'hsl(11 80% 51%)');
+assert.equal(availabilityColor(0.125), 'hsl(19 58% 49%)');
 
 // --- labels ----------------------------------------------------------------
 
