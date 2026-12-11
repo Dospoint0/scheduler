@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTable } from 'spacetimedb/react';
 
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,10 @@ interface MeetingTextChatProps {
   connection: DbConnection | null;
   seated: boolean;
   names: ReadonlyMap<string, string>;
+  /** Shows a close button; used when the chat is a pop-up. */
+  onClose?: () => void;
+  /** Reports how many loaded messages came from other people, for an unread badge. */
+  onOthersMessageCount?: (count: number) => void;
 }
 
 const MESSAGE_MAX_LENGTH = 500;
@@ -19,10 +23,17 @@ const messageTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute
 
 export function MeetingTextChat(props: MeetingTextChatProps) {
   const heading = useId();
-  const { seated, connection, eventId } = props;
+  const { seated, connection, eventId, onClose } = props;
   return (
-    <section aria-labelledby={heading} className="min-w-0 rounded-xl border border-border bg-card p-3 text-card-foreground">
-      <h2 id={heading} className="mb-2 text-sm font-semibold">Meeting chat</h2>
+    <section aria-labelledby={heading} className="flex min-h-0 min-w-0 flex-auto flex-col rounded-xl border border-border bg-card p-3 text-card-foreground">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 id={heading} className="text-sm font-semibold">Meeting chat</h2>
+        {onClose && (
+          <Button type="button" variant="ghost" size="sm" className="chat-close -my-1" aria-label="Close chat" onClick={onClose}>
+            <span aria-hidden="true" className="text-lg leading-none">×</span>
+          </Button>
+        )}
+      </div>
       {seated && connection ? (
         <ChatStream key={eventId} {...props} connection={connection} />
       ) : (
@@ -32,10 +43,19 @@ export function MeetingTextChat(props: MeetingTextChatProps) {
   );
 }
 
-function ChatStream({ eventId, identity, connection, names }: MeetingTextChatProps & { connection: DbConnection }) {
+function ChatStream({ eventId, identity, connection, names, onOthersMessageCount }: MeetingTextChatProps & { connection: DbConnection }) {
   const query = useMemo(() => tables.meetingChat.where(row => row.eventId.eq(eventId)), [eventId]);
   const [rows, ready] = useTable(query);
   const messages = useMemo(() => [...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0), [rows]);
+  const othersCount = useMemo(
+    () => messages.filter(message => message.identity.toHexString() !== identity).length,
+    [messages, identity]
+  );
+  const countListener = useRef(onOthersMessageCount);
+  countListener.current = onOthersMessageCount;
+  useEffect(() => {
+    if (ready) countListener.current?.(othersCount);
+  }, [ready, othersCount]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -73,7 +93,7 @@ function ChatStream({ eventId, identity, connection, names }: MeetingTextChatPro
         aria-label="Meeting messages"
         aria-busy={!ready}
         tabIndex={0}
-        className="mb-2 max-h-52 min-h-16 overflow-y-auto rounded-md bg-muted/40 p-2 text-sm"
+        className="mb-2 min-h-24 flex-auto overflow-y-auto rounded-md bg-muted/40 p-2 text-sm"
         onScroll={({ currentTarget: box }) => {
           stickToBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
         }}

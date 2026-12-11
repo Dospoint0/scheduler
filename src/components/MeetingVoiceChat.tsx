@@ -5,6 +5,16 @@ import { displayName } from '@/lib/session';
 
 const WORKER_URL = import.meta.env.VITE_VOICE_WORKER_URL?.replace(/\/+$/, '');
 const POLL_MS = 1_000;
+/** How often a seated viewer who is not in voice checks whether a call started. */
+const OUTSIDE_POLL_MS = 15_000;
+
+/** A one-line view of the call for compact indicators such as the mobile voice tab. */
+export interface VoiceSummary {
+  kind: 'off' | 'no-seat' | 'no-call' | 'waiting' | 'live' | 'joining' | 'lobby' | 'connecting' | 'in-call' | 'ended';
+  micOn: boolean;
+  /** Epoch milliseconds when the running call's time runs out, or null while the clock is paused. */
+  endsAt: number | null;
+}
 
 interface VoiceStatus {
   phase: 'idle' | 'lobby' | 'connecting' | 'active' | 'ended';
@@ -59,9 +69,14 @@ const formatRemaining = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
-export function MeetingVoiceChat({ eventId, connectionId, token, names }: VoiceProps & { names: ReadonlyMap<string, string> }) {
+export function MeetingVoiceChat({ eventId, connectionId, token, names, onSummaryChange }: VoiceProps & {
+  names: ReadonlyMap<string, string>;
+  onSummaryChange?: (summary: VoiceSummary) => void;
+}) {
   const [intentId, setIntentId] = useState<string | null>(null);
   const [status, setStatus] = useState<VoiceStatus | null>(null);
+  /** The call's real phase as seen from outside it, so a viewer can tell a call is running. */
+  const [outsidePhase, setOutsidePhase] = useState<VoiceStatus['phase'] | null>(null);
   const [error, setError] = useState('');
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -83,11 +98,25 @@ export function MeetingVoiceChat({ eventId, connectionId, token, names }: VoiceP
   useEffect(() => {
     if (!WORKER_URL || intentId || !token || !connectionId) return;
     const abort = new AbortController();
-    void requestVoice({ eventId, connectionId, token }, crypto.randomUUID(), 'status', abort.signal)
-      .then(next => {
-        if (!abort.signal.aborted) setStatus({ ...next, phase: next.phase === 'ended' ? 'ended' : 'idle' });
-      }).catch(() => {});
-    return () => abort.abort();
+    let timer: number | undefined;
+    const schedule = () => { if (!abort.signal.aborted) timer = window.setTimeout(check, OUTSIDE_POLL_MS); };
+    function check() {
+      // A background tab doesn't need to know; it checks again once visible.
+      if (document.visibilityState === 'hidden') return schedule();
+      void requestVoice({ eventId, connectionId: connectionId!, token: token! }, crypto.randomUUID(), 'status', abort.signal)
+        .then(next => {
+          if (abort.signal.aborted) return;
+          setOutsidePhase(next.phase);
+          setStatus({ ...next, phase: next.phase === 'ended' ? 'ended' : 'idle' });
+          // A spent budget never comes back, so there is nothing left to watch for.
+          if (next.phase !== 'ended') schedule();
+        }, schedule);
+    }
+    check();
+    return () => {
+      abort.abort();
+      window.clearTimeout(timer);
+    };
   }, [eventId, connectionId, token, intentId]);
 
   useEffect(() => {
@@ -230,11 +259,34 @@ export function MeetingVoiceChat({ eventId, connectionId, token, names }: VoiceP
   const phase = status?.phase ?? 'idle';
   const remaining = deadline === null ? status?.remainingMs : deadline - now;
   const extended = status?.totalMs === 900_000;
+  const seatless = !token || !connectionId;
+  const callRunning = outsidePhase === 'active' || outsidePhase === 'connecting';
   const phaseLabel = phase === 'ended'
     ? (status?.endedReason === 'room-limit'
       ? 'This meeting has reached its voice reconnection limit.'
       : `This meeting has used its ${extended ? 'fifteen' : 'five'} minutes of voice chat.`)
+    : !intentId && callRunning ? 'A call is in progress. Join to listen and talk.'
+    : !intentId && outsidePhase === 'lobby' ? 'Someone is waiting in voice. Join to start the call.'
     : labels[phase];
+
+  const summaryKind: VoiceSummary['kind'] = !WORKER_URL ? 'off'
+    : intentId ? (!status ? 'joining'
+      : phase === 'ended' ? 'ended'
+      : phase === 'active' ? (connected ? 'in-call' : 'connecting')
+      : phase === 'connecting' ? 'connecting' : 'lobby')
+    : seatless ? 'no-seat'
+    : phase === 'ended' ? 'ended'
+    : callRunning ? 'live'
+    : outsidePhase === 'lobby' ? 'waiting' : 'no-call';
+  // `deadline` is on the performance clock; anchoring it to epoch time keeps it
+  // stable across polls, so the parent only re-renders when something changes.
+  const endsAt = summaryKind === 'in-call' && deadline !== null
+    ? Math.round((performance.timeOrigin + deadline) / 1_000) * 1_000 : null;
+  const summaryListener = useRef(onSummaryChange);
+  summaryListener.current = onSummaryChange;
+  useEffect(() => {
+    summaryListener.current?.({ kind: summaryKind, micOn, endsAt });
+  }, [summaryKind, micOn, endsAt]);
   const leave = () => {
     setIntentId(null);
     setStatus(null);
@@ -248,7 +300,7 @@ export function MeetingVoiceChat({ eventId, connectionId, token, names }: VoiceP
   };
 
   return (
-    <section aria-label='Voice chat' className='flex flex-col gap-3 rounded-lg border p-4'>
+    <section aria-label='Voice chat' className='flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground'>
       <div className='flex items-center justify-between gap-2'>
         <h2 className='font-semibold'>Voice chat</h2>
         {WORKER_URL && remaining !== undefined && <span className='font-mono text-sm tabular-nums' aria-label='Voice time remaining'>{formatRemaining(remaining)}</span>}
@@ -259,8 +311,9 @@ export function MeetingVoiceChat({ eventId, connectionId, token, names }: VoiceP
       {error && <p role='alert' className='text-sm text-destructive'>{error}</p>}
       <div className='flex flex-wrap gap-2'>
         {intentId ? <Button size='sm' variant='outline' onClick={leave}>Leave voice</Button> : (
-          <Button size='sm' disabled={!WORKER_URL || !connectionId || !token || phase === 'ended'} onClick={() => {
+          <Button size='sm' disabled={!WORKER_URL || seatless || phase === 'ended'} onClick={() => {
             setError('');
+            setStatus(null);
             setIntentId(crypto.randomUUID());
           }}>Join voice</Button>
         )}

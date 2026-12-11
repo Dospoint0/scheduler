@@ -86,7 +86,7 @@ The site is a Vite SPA served from `https://naiflohani.com/scheduler/` (the cust
 - `src/main.tsx` passes that same base to `BrowserRouter` as its `basename` (via `import.meta.env.BASE_URL`), so `/event/<id>` still matches under the prefix.
 - `npm run build` copies `dist/index.html` to `dist/404.html`. GitHub Pages serves that file for any unknown path, which is what makes a shared `/event/<id>` link open the app instead of GitHub's 404 page.
 
-`.github/workflows/deploy-pages.yml` builds and publishes on a push to `master` or `main`. It needs switching on once: **Settings → Pages → Source: GitHub Actions**. The production host and database come from `.env.production` (committed, no secrets), so the workflow itself never carries deployment configuration.
+`.github/workflows/deploy-pages.yml` builds and publishes on a push to `main`. It needs switching on once: **Settings → Pages → Source: GitHub Actions**. The production host and database come from `.env.production` (committed, no secrets), so the workflow itself never carries deployment configuration.
 
 ## Meeting chat and voice staging
 
@@ -172,6 +172,29 @@ Emails are **opt-in and available to guests**. The first message only verifies t
 4. After verifying config, use the database owner to enable reports with `INSERT INTO report_delivery_service (id, identity) VALUES (1, 0x<service-identity-hex>)` through `spacetime sql --no-config --server "$SERVER" "$DB"`. The identity is not the bearer. `DELETE FROM report_delivery_service WHERE id = 1` disables new requests and stops the sender. The email field shows when this delegation is enabled. Test with a staging inbox you control before opening it to guests.
 
 To run the membership/report integration check, publish the module to a fresh loopback database named `scheduler-members-test` on port `3307`, then run `node scripts/check-members-and-reports.mjs`. Use `MEMBER_CHECK_EXPIRY=1` to also wait for event expiry. The test uses fake email addresses; the Worker test suite exercises the provider contract without sending mail.
+
+## Production
+
+| Piece | Where | Deployed by |
+| --- | --- | --- |
+| Site | `https://naiflohani.com/scheduler/` (GitHub Pages) | push to `main` |
+| Database module | `naifs-scheduler` on maincloud | `spacetime publish naifs-scheduler --module-path spacetimedb --server maincloud --yes=remote --delete-data=never` |
+| Voice/email Worker | `https://scheduler-api.naiflohani.com` (Cloudflare custom domain, `[env.production]` in `voice-worker/wrangler.toml`) | `pnpm --dir voice-worker exec wrangler deploy --env production` |
+| Email sending | Resend domain `notify.naiflohani.com` (eu-west-1), sender `noreply@` | — |
+| Voice media | LiveKit project `scheduler-vc-0kx25cxl`, webhook → `/webhooks/livekit` | — |
+
+Deploy in that order when a change spans them: module, then Worker, then site. Use `--delete-data=never` on publish so a breaking schema change fails instead of wiping live sessions.
+
+- **Worker secrets** (`RESEND_API_KEY` — sending-only, scoped to the Resend domain; `STDB_REPORT_TOKEN`; `REPORT_LINK_SECRET`; `LIVEKIT_API_KEY`; `LIVEKIT_API_SECRET`) live in Cloudflare and in the private, git-ignored `voice-worker/.dev.vars.production` (mode `0600`). Re-upload with `wrangler secret bulk .dev.vars.production --env production`. Don't rotate `REPORT_LINK_SECRET`, the sender or the public URL while emails are pending.
+- **Report service identity:** `0xc200c5a70bd69e29b995d15a5b9714c2757084372cae008d3c25d912903a6f2b` is the row in `report_delivery_service`; deleting the row switches email off at once.
+- **Origins:** `VOICE_ALLOWED_ORIGIN` must be the page's exact origin (`https://naiflohani.com`, no path); `VITE_VOICE_WORKER_URL` in `.env.production` points the site at the Worker.
+- **Worker logs** are off on purpose (the confirmation route handles email data). Use `wrangler tail --env production` while debugging.
+
+## Event page layout
+
+Below 1024px (`DOCKED_LAYOUT_QUERY` in `src/pages/EventPage.tsx`, mirrored in `index.css`) chat is a pop-up behind a bubble, voice sits under the board, and a tab pinned to the bottom reports the call and scrolls to it. Wider screens put voice, chat and the ink controls in a sticky side column. The tab's "call in progress" state comes from a status poll every 15 seconds (`OUTSIDE_POLL_MS` in `MeetingVoiceChat.tsx`) while the viewer is seated, not in voice, and the tab is visible.
+
+The member sign-in card on the landing page is hidden by `SHOW_MEMBER_SIGN_IN` in `src/App2.tsx`.
 
 ## Making a change
 

@@ -326,7 +326,96 @@
   isolation: isolate;
   background: radial-gradient(ellipse at 50% 0%, var(--secondary), var(--background) 72%) fixed;
 }
-.board-content { padding-bottom: 4.75rem; }
+/*
+ * Event page. Narrow screens ("docked", below 1024px): one column with voice
+ * under the board, chat behind a bubble, and a voice tab pinned to the bottom.
+ * Wide screens: the board on the left, voice and chat in a sticky side column.
+ * The breakpoint is mirrored by DOCKED_LAYOUT_QUERY in EventPage.tsx.
+ */
+.board-page { --dock-height: 3rem; }
+.board-layout {
+  display: flex; flex-direction: column; gap: 1rem;
+  width: min(48rem, calc(100% - 2.5rem)); margin-inline: auto;
+  /* Room under the last panel for the fixed controls (voice tab, ink picker and leaderboard). */
+  --dock-clearance: calc(var(--dock-height) + 12.5rem + env(safe-area-inset-bottom));
+  padding-block: 2.5rem calc(var(--dock-clearance) + .5rem);
+}
+.board-main { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.board-side { display: contents; }
+.board-voice { scroll-margin-block: calc(var(--header-height) + 1rem) var(--dock-clearance); border-radius: .75rem; }
+.board-voice:focus-visible, .board-chat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.board-chat { display: none; }
+.board-chat[data-open] {
+  position: fixed; z-index: 48; display: flex; flex-direction: column;
+  left: max(.75rem, env(safe-area-inset-left));
+  bottom: calc(var(--dock-height) + 4.5rem + env(safe-area-inset-bottom));
+  width: min(26rem, calc(100vw - 1.5rem));
+  height: min(30rem, calc(100dvh - var(--header-height) - var(--dock-height) - 6rem));
+  border-radius: .75rem; box-shadow: 0 12px 40px #0006;
+}
+.chat-bubble {
+  position: fixed; z-index: 47;
+  left: max(.8rem, env(safe-area-inset-left));
+  bottom: calc(var(--dock-height) + .8rem + env(safe-area-inset-bottom));
+  display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%;
+  background: var(--primary); color: var(--primary-foreground); box-shadow: 0 4px 16px #0005;
+  transition: transform .15s;
+}
+.chat-bubble:active { transform: scale(.94); }
+.chat-bubble:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.chat-bubble-badge {
+  position: absolute; top: -.2rem; right: -.2rem; min-width: 1.3rem; height: 1.3rem; padding-inline: .3rem;
+  display: grid; place-items: center; border-radius: 1rem; border: 2px solid var(--background);
+  background: var(--destructive); color: #fff; font-size: .7rem; font-weight: 700; line-height: 1;
+}
+.voice-tab {
+  position: fixed; z-index: 46; left: 50%; bottom: 0; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .5rem; max-width: calc(100vw - 1rem);
+  min-height: var(--dock-height); padding: .35rem 1rem calc(.35rem + env(safe-area-inset-bottom));
+  border: 1px solid var(--border); border-bottom: 0; border-radius: .9rem .9rem 0 0;
+  background: var(--card); color: var(--card-foreground); box-shadow: 0 -4px 18px #0004;
+  font-size: .875rem; white-space: nowrap;
+}
+.voice-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.voice-tab-title { font-weight: 650; }
+.voice-tab-detail { overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.voice-tab-detail::before { content: '·'; margin-right: .5rem; }
+.voice-tab-dot { flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted-foreground); opacity: .6; }
+.voice-tab[data-tone='on'] .voice-tab-dot { background: #22c55e; opacity: 1; }
+.voice-tab[data-tone='live'] .voice-tab-dot { background: #f59e0b; opacity: 1; }
+.voice-tab[data-tone='pending'] .voice-tab-dot { background: #60a5fa; opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .voice-tab[data-tone='on'] .voice-tab-dot, .voice-tab[data-tone='live'] .voice-tab-dot { animation: voice-pulse 1.6s ease-in-out infinite; }
+  @keyframes voice-pulse { 50% { box-shadow: 0 0 0 .3rem transparent; opacity: .55; } }
+}
+@media (max-width: 1023px) {
+  /* Ink controls sit above the voice tab instead of under it. */
+  .board-page .meeting-ink-controls { bottom: calc(var(--dock-height) + .8rem + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) {
+  .board-layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; gap: 1.5rem;
+    width: min(76rem, calc(100% - 4rem)); padding-bottom: 4.75rem;
+  }
+  .board-side {
+    position: sticky; top: calc(var(--header-height) + 1rem);
+    display: flex; flex-direction: column; gap: 1rem;
+    /* A fixed height lets the chat fill whatever the voice panel leaves. */
+    /* Sized for the unscrolled position (2.5rem below the header) so it never runs off-screen. */
+    height: calc(100dvh - var(--header-height) - 3.5rem);
+  }
+  .board-chat, .board-chat[data-open] {
+    position: static; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 14rem;
+    width: auto; height: auto; box-shadow: none;
+  }
+  .chat-bubble, .voice-tab, .chat-close { display: none; }
+  .board-ink-slot:empty { display: none; }
+  .board-ink-slot .meeting-ink-controls {
+    position: static; grid-template-columns: minmax(0, 1fr) auto; align-items: end; justify-items: stretch;
+  }
+  .board-ink-slot .ink-leaderboard { width: auto; max-width: none; }
+  .board-ink-slot .meeting-ink-controls > :only-child { grid-column: 1 / -1; justify-self: end; }
+}
 .board-summary {
   background: var(--card);
   border-radius: .8rem;

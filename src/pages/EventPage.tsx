@@ -4,9 +4,10 @@ import { useSpacetimeDB, useTable } from 'spacetimedb/react';
 
 import { DayCard } from '@/components/availability/DayCard';
 import { SessionBar } from '@/components/availability/SessionBar';
+import { ChatBubble, VoiceTab } from '@/components/MeetingDock';
 import { MeetingInk } from '@/components/MeetingInk';
 import { MeetingTextChat } from '@/components/MeetingTextChat';
-import { MeetingVoiceChat } from '@/components/MeetingVoiceChat';
+import { MeetingVoiceChat, type VoiceSummary } from '@/components/MeetingVoiceChat';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Button } from '@/components/ui/button';
 import { buildBoardModel, type AvailabilityRow } from '@/lib/board';
@@ -47,6 +48,15 @@ const PENDING_WRITE_GUARD_MS = 5000;
  * chunk a bar can be split into stays wide enough to hit with a thumb.
  */
 const COMPACT_LAYOUT_QUERY = '(max-width: 640px)';
+/**
+ * Below this width chat and voice leave the side column: chat becomes a pop-up
+ * behind a bubble, and voice moves under the board with a tab pointing at it.
+ * Keep in step with the `.board-layout` breakpoint in index.css.
+ */
+const DOCKED_LAYOUT_QUERY = '(max-width: 1023px)';
+const CHAT_PANEL_ID = 'meeting-chat';
+const VOICE_PANEL_ID = 'meeting-voice';
+const INITIAL_VOICE: VoiceSummary = { kind: 'no-seat', micOn: false, endsAt: null };
 
 /** Every anchor on the colour ramp, spelled out for the legend. */
 const LEGEND_STOPS: ReadonlyArray<{ ratio: number; label: string }> = [
@@ -121,6 +131,18 @@ export default function EventPage() {
     () => window.matchMedia(COMPACT_LAYOUT_QUERY).matches
   );
 
+  const [docked, setDocked] = useState(() => window.matchMedia(DOCKED_LAYOUT_QUERY).matches);
+  const [chatOpen, setChatOpen] = useState(false);
+  /** Other people's messages the viewer has seen; null until the chat first loads. */
+  const [seenMessages, setSeenMessages] = useState<number | null>(null);
+  /** Other people's messages in the chat; null until the chat has loaded. */
+  const [othersMessages, setOthersMessages] = useState<number | null>(null);
+  const [voice, setVoice] = useState<VoiceSummary>(INITIAL_VOICE);
+  const chatPanelRef = useRef<HTMLDivElement>(null);
+  /** On wide screens the ink controls sit at the foot of the side column, clear of the chat. */
+  const [inkSlot, setInkSlot] = useState<HTMLDivElement | null>(null);
+  const chatBubbleRef = useRef<HTMLButtonElement>(null);
+
   const layout: BarLayout = compactViewport ? COMPACT_LAYOUT : WIDE_LAYOUT;
   /** The viewer's splits for the stack they are currently looking at. */
   const dayCuts: DayCuts = localCuts[layout.barMinutes] ?? NO_DAY_CUTS;
@@ -148,6 +170,39 @@ export default function EventPage() {
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    const query = window.matchMedia(DOCKED_LAYOUT_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setDocked(event.matches);
+    setDocked(query.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  // History already in the chat when it first loads doesn't count as unread;
+  // after that, anything that arrives while the pop-up is closed does.
+  const chatVisible = !docked || chatOpen;
+  useEffect(() => {
+    if (othersMessages === null) return;
+    setSeenMessages((seen) => (seen === null || chatVisible ? othersMessages : seen));
+  }, [othersMessages, chatVisible]);
+  const unreadMessages = seenMessages === null || othersMessages === null
+    ? 0 : Math.max(0, othersMessages - seenMessages);
+
+  // The pop-up takes focus when it opens and hands it back to the bubble when
+  // Escape closes it, so keyboard users don't lose their place.
+  useEffect(() => {
+    if (!docked || !chatOpen) return;
+    const panel = chatPanelRef.current;
+    (panel?.querySelector<HTMLElement>('input:not(:disabled)') ?? panel)?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setChatOpen(false);
+      chatBubbleRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [docked, chatOpen]);
 
   // Local splits are per device and per event: load them when the event changes.
   useEffect(() => {
@@ -426,7 +481,8 @@ export default function EventPage() {
     <div className='board-page min-h-screen text-foreground antialiased'>
       <SiteHeader eventTitle={event?.name ?? 'Event board'} />
 
-      <main className='board-content mx-auto flex max-w-3xl flex-col gap-4 px-6 py-10'>
+      <main className='board-layout'>
+        <div className='board-main'>
         {missing ? (
           <section className='rounded-xl border border-border/60 bg-card p-8 text-center shadow-sm'>
             <h1 className='text-lg font-semibold'>This session is over</h1>
@@ -524,33 +580,6 @@ export default function EventPage() {
               </div>
             </section>
 
-            <div className='grid gap-4 lg:grid-cols-[2fr_1fr]'>
-              <MeetingTextChat
-                key={event.id}
-                eventId={event.id}
-                identity={myIdentity}
-                connection={connection}
-                seated={seated && isActive}
-                names={names}
-              />
-              <MeetingVoiceChat
-                key={`${event.id}:${connection?.connectionId?.toHexString() ?? ''}:${seated && isActive}`}
-                eventId={event.id}
-                connectionId={seated && isActive ? connection?.connectionId?.toHexString() : undefined}
-                token={seated && isActive ? connection?.token : undefined}
-                names={names}
-              />
-            </div>
-
-            <MeetingInk
-              key={event.id}
-              eventId={event.id}
-              identity={myIdentity}
-              connection={connection}
-              canPaint={seated && isActive && !!connection}
-              names={names}
-            />
-
             <div className='flex flex-col gap-3'>
               {board.days
                 .filter((day) => visibleDays.includes(day.dayIndex))
@@ -588,7 +617,75 @@ export default function EventPage() {
             </p>
           </>
         )}
+        </div>
+
+        {event && !missing ? (
+          // A side column on wide screens. When docked, CSS dissolves this
+          // wrapper: voice falls in under the board and chat becomes a pop-up.
+          <div className='board-side'>
+            <div id={VOICE_PANEL_ID} className='board-voice' tabIndex={-1}>
+              <MeetingVoiceChat
+                key={`${event.id}:${connection?.connectionId?.toHexString() ?? ''}:${seated && isActive}`}
+                eventId={event.id}
+                connectionId={seated && isActive ? connection?.connectionId?.toHexString() : undefined}
+                token={seated && isActive ? connection?.token : undefined}
+                names={names}
+                onSummaryChange={setVoice}
+              />
+            </div>
+            <div
+              id={CHAT_PANEL_ID}
+              ref={chatPanelRef}
+              className='board-chat'
+              data-open={chatOpen || undefined}
+              tabIndex={-1}
+              role={docked ? 'dialog' : undefined}
+              aria-label={docked ? 'Meeting chat' : undefined}
+            >
+              <MeetingTextChat
+                key={event.id}
+                eventId={event.id}
+                identity={myIdentity}
+                connection={connection}
+                seated={seated && isActive}
+                names={names}
+                onOthersMessageCount={setOthersMessages}
+                onClose={docked ? () => {
+                  setChatOpen(false);
+                  chatBubbleRef.current?.focus({ preventScroll: true });
+                } : undefined}
+              />
+            </div>
+            {!docked ? <div ref={setInkSlot} className='board-ink-slot' /> : null}
+          </div>
+        ) : null}
       </main>
+
+      {event && !missing ? (
+        <>
+          <MeetingInk
+            key={event.id}
+            eventId={event.id}
+            identity={myIdentity}
+            connection={connection}
+            canPaint={seated && isActive && !!connection}
+            names={names}
+            controlsHost={docked ? null : inkSlot}
+          />
+          {docked ? (
+            <>
+              <ChatBubble
+                open={chatOpen}
+                unread={unreadMessages}
+                controls={CHAT_PANEL_ID}
+                buttonRef={chatBubbleRef}
+                onToggle={() => setChatOpen((open) => !open)}
+              />
+              <VoiceTab summary={voice} targetId={VOICE_PANEL_ID} />
+            </>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }

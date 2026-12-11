@@ -201,7 +201,7 @@ export function runInkCanvas(
 
   function overControls(event: PointerEvent) {
     return event.target instanceof Element &&
-      !!event.target.closest('.site-header, .meeting-ink-controls');
+      !!event.target.closest('.site-header, .meeting-ink-controls, .board-chat[data-open], .chat-bubble, .voice-tab');
   }
 
   function start(event: PointerEvent) {

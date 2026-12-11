@@ -63,6 +63,12 @@ const DURATION_STEPS: number[] = (() => {
   return steps;
 })();
 
+/**
+ * The member sign-in card is hidden for now. Flip this to bring it back; a
+ * browser that already signed in still sees its voice-credit toggle.
+ */
+const SHOW_MEMBER_SIGN_IN = false;
+
 const MAX_SLIDER_INDEX = DURATION_STEPS.length - 1;
 const DEFAULT_SLIDER_INDEX = 3; // 1 hour (index 3 → 60 min)
 
@@ -209,10 +215,12 @@ export default function App() {
             <p>Choose a duration and the days that suit your group. You’ll get a link to share.</p>
             <CorrectedHeading />
           </div>
-          <MembershipPanel key={connection?.identity?.toHexString() ?? 'disconnected'} connection={connection} membership={membership} onChange={status => {
-            setMembership(status);
-            if (!status.active || status.remainingVoiceCredits === 0) setMemberVoice(false);
-          }} />
+          {SHOW_MEMBER_SIGN_IN && (
+            <MembershipPanel key={connection?.identity?.toHexString() ?? 'disconnected'} connection={connection} membership={membership} onChange={status => {
+              setMembership(status);
+              if (!status.active || status.remainingVoiceCredits === 0) setMemberVoice(false);
+            }} />
+          )}
           <form className="setup-card" onSubmit={event => {
             event.preventDefault();
             if (isActive && !creating) handleCreateEvent();

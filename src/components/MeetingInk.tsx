@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTable } from 'spacetimedb/react';
 
 import { runInkCanvas, inkColor } from '@/lib/inkCanvas';
@@ -12,6 +13,8 @@ interface MeetingInkProps {
   connection: DbConnection | null;
   canPaint: boolean;
   names: ReadonlyMap<string, string>;
+  /** Where the mode picker and leaderboard go; floating in the corner when absent. */
+  controlsHost?: HTMLElement | null;
 }
 
 const INK_MODE_KEY = 'scheduler-ink-mode';
@@ -29,7 +32,7 @@ export function MeetingInk(props: MeetingInkProps) {
   return ready && !disabled.length ? <InkGame {...props} /> : null;
 }
 
-function InkGame({ eventId, identity, connection, canPaint, names }: MeetingInkProps) {
+function InkGame({ eventId, identity, connection, canPaint, names, controlsHost }: MeetingInkProps) {
   const query = useMemo(() => tables.inkBatch.where(row => row.eventId.eq(eventId)), [eventId]);
   const [rows, ready] = useTable(query);
   const [mode, setMode] = useState(readInkMode);
@@ -83,6 +86,37 @@ function InkGame({ eventId, identity, connection, canPaint, names }: MeetingInkP
     localStorage.setItem(INK_MODE_KEY, mode);
   }, [mode]);
 
+  const controls = (
+    <div className="meeting-ink-controls">
+      {ranks.length > 0 && (
+        <section className="ink-leaderboard" aria-labelledby="ink-leaderboard-title">
+          <h2 id="ink-leaderboard-title">Ink coverage</h2>
+          <ol aria-label="Ranked by estimated share of the screen">
+            {ranks.map(({ identity, name, percent }) => (
+              <li key={identity}>
+                <span className="ink-swatch" style={{ background: inkColor(identity) }} aria-hidden="true" />
+                <span className="ink-player" title={name}>{name}</span>
+                <span className="ink-score">{percent > 0 && percent < 0.1 ? '<0.1' : percent.toFixed(1)}%</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {enabled && failed && <p role="status">Ink couldn’t sync.</p>}
+      <label>
+        <span className="ink-swatch" aria-hidden="true"
+          style={enabled && identity ? { background: inkColor(identity) } : undefined} />
+        <span>Ink</span>
+        <select ref={control} aria-label="Meeting ink mode" value={mode}
+          onChange={event => setMode(event.target.value as InkMode)}>
+          <option value="paint">Paint</option>
+          <option value="watch">Watch only</option>
+          <option value="hidden">Hide all ink</option>
+        </select>
+      </label>
+    </div>
+  );
+
   return (
     <>
       <canvas
@@ -102,34 +136,7 @@ function InkGame({ eventId, identity, connection, canPaint, names }: MeetingInkP
       <p id="ink-instructions" className="sr-only">
         Move your pointer to paint. Use the arrow keys and Space to paint with the keyboard. Press Escape to stop painting.
       </p>
-      <div className="meeting-ink-controls">
-        {ranks.length > 0 && (
-          <section className="ink-leaderboard" aria-labelledby="ink-leaderboard-title">
-            <h2 id="ink-leaderboard-title">Ink coverage</h2>
-            <ol aria-label="Ranked by estimated share of the screen">
-              {ranks.map(({ identity, name, percent }) => (
-                <li key={identity}>
-                  <span className="ink-swatch" style={{ background: inkColor(identity) }} aria-hidden="true" />
-                  <span className="ink-player" title={name}>{name}</span>
-                  <span className="ink-score">{percent > 0 && percent < 0.1 ? '<0.1' : percent.toFixed(1)}%</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-        {enabled && failed && <p role="status">Ink couldn’t sync.</p>}
-        <label>
-          <span className="ink-swatch" aria-hidden="true"
-            style={enabled && identity ? { background: inkColor(identity) } : undefined} />
-          <span>Ink</span>
-          <select ref={control} aria-label="Meeting ink mode" value={mode}
-            onChange={event => setMode(event.target.value as InkMode)}>
-            <option value="paint">Paint</option>
-            <option value="watch">Watch only</option>
-            <option value="hidden">Hide all ink</option>
-          </select>
-        </label>
-      </div>
+      {controlsHost ? createPortal(controls, controlsHost) : controls}
     </>
   );
 }
