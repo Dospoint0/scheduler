@@ -37,8 +37,10 @@ class_name = "VoiceSession"
 # REPORT_LINK_SECRET, LIVEKIT_API_KEY, LIVEKIT_API_SECRET.
 [env.production]
 name = "scheduler-voice"
-workers_dev = true
+workers_dev = false
 preview_urls = false
+# Cloudflare creates the DNS record and certificate for this on deploy.
+routes = [{ pattern = "scheduler-api.naiflohani.com", custom_domain = true }]
 
 [env.production.observability]
 enabled = false
@@ -52,11 +54,10 @@ STDB_HTTP_URL = "https://maincloud.spacetimedb.com"
 STDB_DATABASE = "naifs-scheduler"
 # Exact page origin, without the /scheduler/ path.
 VOICE_ALLOWED_ORIGIN = "https://dospoint0.github.io"
-# Fill these in before deploying. Email stays off while REPORT_FROM_EMAIL is
-# missing; voice answers 503 while LIVEKIT_URL is missing.
-# REPORT_FROM_EMAIL = "Scheduler <noreply@notify.example.com>"
-# REPORT_PUBLIC_URL = "https://scheduler-voice.<your-subdomain>.workers.dev"
-# LIVEKIT_URL = "wss://<your-project>.livekit.cloud"
+# Keep the sender, public URL and database stable while email jobs are pending.
+REPORT_FROM_EMAIL = "Some Time Next Week <noreply@notify.naiflohani.com>"
+REPORT_PUBLIC_URL = "https://scheduler-api.naiflohani.com"
+LIVEKIT_URL = "wss://scheduler-vc-0kx25cxl.livekit.cloud"
 
 [[env.production.durable_objects.bindings]]
 name = "VOICE_SESSIONS"
