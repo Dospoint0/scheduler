@@ -1,0 +1,63 @@
+name = "scheduler-voice-local"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
+workers_dev = false
+preview_urls = false
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["VoiceSession"]
+
+[env.staging]
+name = "scheduler-voice-staging"
+workers_dev = true
+preview_urls = false
+
+[env.staging.observability]
+enabled = false
+
+[env.staging.triggers]
+crons = ["*/5 * * * *"]
+
+[env.staging.vars]
+# Replace with staging endpoints before enabling any staging traffic.
+STDB_HTTP_URL = "https://spacetimedb-staging.invalid"
+STDB_DATABASE = "scheduler-staging"
+VOICE_ALLOWED_ORIGIN = "https://scheduler-staging.invalid"
+LIVEKIT_URL = "wss://livekit-staging.invalid"
+
+[[env.staging.durable_objects.bindings]]
+name = "VOICE_SESSIONS"
+class_name = "VoiceSession"
+
+# Production: the live GitHub Pages site and the `naifs-scheduler` database.
+# Deploy with `pnpm exec wrangler deploy --env production`.
+# Secrets (never put them here): RESEND_API_KEY, STDB_REPORT_TOKEN,
+# REPORT_LINK_SECRET, LIVEKIT_API_KEY, LIVEKIT_API_SECRET.
+[env.production]
+name = "scheduler-voice"
+workers_dev = true
+preview_urls = false
+
+[env.production.observability]
+enabled = false
+
+[env.production.triggers]
+# Email delivery: claims pending report jobs every five minutes.
+crons = ["*/5 * * * *"]
+
+[env.production.vars]
+STDB_HTTP_URL = "https://maincloud.spacetimedb.com"
+STDB_DATABASE = "naifs-scheduler"
+# Exact page origin, without the /scheduler/ path.
+VOICE_ALLOWED_ORIGIN = "https://dospoint0.github.io"
+# Fill these in before deploying. Email stays off while REPORT_FROM_EMAIL is
+# missing; voice answers 503 while LIVEKIT_URL is missing.
+# REPORT_FROM_EMAIL = "Scheduler <noreply@notify.example.com>"
+# REPORT_PUBLIC_URL = "https://scheduler-voice.<your-subdomain>.workers.dev"
+# LIVEKIT_URL = "wss://<your-project>.livekit.cloud"
+
+[[env.production.durable_objects.bindings]]
+name = "VOICE_SESSIONS"
+class_name = "VoiceSession"

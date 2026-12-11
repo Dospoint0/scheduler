@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { ScrollBackground } from "@/components/ScrollBackground";
 import { useNavigate } from "react-router-dom";
@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { newEventId } from "@/lib/eventId";
+import { currentOffsetMinutes } from "@/lib/slots";
+import { MembershipPanel, type MembershipStatus } from "@/components/MembershipPanel";
 import { SERVICE_UNAVAILABLE_MESSAGE, isServiceUnavailable } from "@/lib/errors";
 import type { DbConnection } from "@/module_bindings";
 import {
@@ -125,8 +127,24 @@ export default function App() {
   const [inkEnabled, setInkEnabled] = useState(true);
   const [creating, setCreating] = useState(false);
   const [creationError, setCreationError] = useState<string | null>(null);
+  const [membership, setMembership] = useState<MembershipStatus | null>(null);
+  const [memberVoice, setMemberVoice] = useState(false);
+  const [reportsEnabled, setReportsEnabled] = useState(false);
+  const [reportEmail, setReportEmail] = useState('');
   const navigate = useNavigate();
   const { isActive, getConnection } = useSpacetimeDB();
+  const connection = isActive ? getConnection() as DbConnection | null : null;
+
+  useEffect(() => {
+    setMembership(null);
+    setMemberVoice(false);
+    setReportsEnabled(false);
+    if (!connection) return;
+    let stale = false;
+    void connection.procedures.getMembership({}).then(status => { if (!stale) setMembership(status); }).catch(() => {});
+    void connection.procedures.getReportConfiguration({}).then(enabled => { if (!stale) setReportsEnabled(enabled); }).catch(() => {});
+    return () => { stale = true; };
+  }, [connection]);
 
   const selectedMinutes = DURATION_STEPS[sliderIndex];
 
@@ -150,23 +168,33 @@ export default function App() {
     // The navigation waits for the round trip now, so a refusal is reported
     // here where the user can retry instead of on a page for an event that was
     // never created. A normal creation is one fast call, so this is not felt.
-    const create = inkEnabled ? connection.reducers.createEvent : connection.reducers.createEventWithoutInk;
-    create({
-      id,
-      name,
-      durationMinutes: selectedMinutes,
-      days: new Uint8Array(selectedDays),
-    })
-      .then(() => {
-        navigate(`/event/${id}`);
-      })
-      .catch((error: unknown) => {
-        console.error("Could not create the event", error);
-        setCreating(false);
-        setCreationError(isServiceUnavailable(error)
-          ? SERVICE_UNAVAILABLE_MESSAGE
-          : "Couldn’t create the event. Please try again.");
-      });
+    const args = { id, name, durationMinutes: selectedMinutes, days: new Uint8Array(selectedDays) };
+    const useCredit = Boolean(import.meta.env.VITE_VOICE_WORKER_URL && memberVoice && membership?.active);
+    const email = reportsEnabled ? reportEmail.trim() : '';
+    const create = async () => {
+      if (useCredit || email) {
+        const refusal = await connection.procedures.createEventWithOptions({
+          ...args, inkEnabled, memberVoice: useCredit, reportEmail: email, reportOffsetMinutes: currentOffsetMinutes(),
+        });
+        if (refusal) {
+          setCreationError(refusal);
+          setCreating(false);
+          if (useCredit) void connection.procedures.getMembership({}).then(setMembership).catch(() => {});
+          return;
+        }
+      } else if (inkEnabled) {
+        await connection.reducers.createEvent(args);
+      } else {
+        await connection.reducers.createEventWithoutInk(args);
+      }
+      navigate(`/event/${id}`);
+    };
+    void create().catch((error: unknown) => {
+      setCreating(false);
+      setCreationError(isServiceUnavailable(error)
+        ? SERVICE_UNAVAILABLE_MESSAGE
+        : "Couldn’t create the event. Please try again.");
+    });
   }
 
   return (
@@ -181,6 +209,10 @@ export default function App() {
             <p>Choose a duration and the days that suit your group. You’ll get a link to share.</p>
             <CorrectedHeading />
           </div>
+          <MembershipPanel key={connection?.identity?.toHexString() ?? 'disconnected'} connection={connection} membership={membership} onChange={status => {
+            setMembership(status);
+            if (!status.active || status.remainingVoiceCredits === 0) setMemberVoice(false);
+          }} />
           <form className="setup-card" onSubmit={event => {
             event.preventDefault();
             if (isActive && !creating) handleCreateEvent();
@@ -206,6 +238,32 @@ export default function App() {
               <Switch id="event-ink" checked={inkEnabled} onCheckedChange={setInkEnabled}
                 aria-describedby="event-ink-help" />
             </div>
+            {import.meta.env.VITE_VOICE_WORKER_URL && membership?.active && (
+              <div className="ink-setting">
+                <div>
+                  <label htmlFor="member-voice">15-minute voice call</label>
+                  <p id="member-voice-help">
+                    {membership.remainingVoiceCredits > 0
+                      ? `Uses one of your ${membership.remainingVoiceCredits} remaining credits at creation. Up to six people in voice.`
+                      : 'No voice credits left this UTC month. The free five-minute call is still available.'}
+                  </p>
+                </div>
+                <Switch id="member-voice" checked={memberVoice && membership.remainingVoiceCredits > 0}
+                  disabled={!membership.remainingVoiceCredits || creating} onCheckedChange={setMemberVoice}
+                  aria-describedby="member-voice-help" />
+              </div>
+            )}
+            {reportsEnabled && (
+              <div className="field">
+                <label htmlFor="event-report-email">Email summary (optional)</label>
+                <Input id="event-report-email" type="email" autoComplete="email" value={reportEmail}
+                  maxLength={254} placeholder="you@example.com" aria-describedby="event-report-help"
+                  onChange={event => setReportEmail(event.target.value)} />
+                <p id="event-report-help" className="text-sm text-muted-foreground">
+                  Confirm the address from your inbox. When the meeting closes, we’ll email its best times and weekly availability.
+                </p>
+              </div>
+            )}
             <Button size="lg" type="submit" disabled={!isActive || creating} className="create-button">
               {creating ? "Creating…" : "Create event"}
             </Button>

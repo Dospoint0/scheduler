@@ -21,6 +21,51 @@ export const Availability = __t.object("Availability", {
 });
 export type Availability = __Infer<typeof Availability>;
 
+export const ChatMessage = __t.object("ChatMessage", {
+  id: __t.u64(),
+  eventId: __t.string(),
+  identity: __t.identity(),
+  body: __t.string(),
+  sentAt: __t.timestamp(),
+});
+export type ChatMessage = __Infer<typeof ChatMessage>;
+
+export const ChatRate = __t.object("ChatRate", {
+  key: __t.string(),
+  eventId: __t.string(),
+  sentAt: __t.timestamp(),
+});
+export type ChatRate = __Infer<typeof ChatRate>;
+
+export const EmailReport = __t.object("EmailReport", {
+  id: __t.u64(),
+  eventId: __t.string(),
+  eventCreatedAt: __t.timestamp(),
+  recipient: __t.string(),
+  offsetMinutes: __t.i16(),
+  confirmed: __t.bool(),
+  expiresAtMs: __t.u64(),
+  snapshot: __t.string(),
+});
+export type EmailReport = __Infer<typeof EmailReport>;
+
+export const EmailReportJob = __t.object("EmailReportJob", {
+  id: __t.string(),
+  reportId: __t.u64(),
+  kind: __t.string(),
+  availableAtMs: __t.u64(),
+  expiresAtMs: __t.u64(),
+  attempts: __t.u8(),
+});
+export type EmailReportJob = __Infer<typeof EmailReportJob>;
+
+export const EmailReportRate = __t.object("EmailReportRate", {
+  key: __t.string(),
+  day: __t.u64(),
+  count: __t.u8(),
+});
+export type EmailReportRate = __Infer<typeof EmailReportRate>;
+
 export const Event = __t.object("Event", {
   id: __t.string(),
   name: __t.string(),
@@ -76,6 +121,44 @@ export const InkRate = __t.object("InkRate", {
 });
 export type InkRate = __Infer<typeof InkRate>;
 
+export const MeetingChat = __t.object("MeetingChat", {});
+export type MeetingChat = __Infer<typeof MeetingChat>;
+
+export const MembershipAccount = __t.object("MembershipAccount", {
+  id: __t.string(),
+  codeHash: __t.string(),
+  expiresAtMicros: __t.u64(),
+  revoked: __t.bool(),
+});
+export type MembershipAccount = __Infer<typeof MembershipAccount>;
+
+export const MembershipSignIn = __t.object("MembershipSignIn", {
+  identity: __t.identity(),
+  accountId: __t.string(),
+  codeHash: __t.string(),
+});
+export type MembershipSignIn = __Infer<typeof MembershipSignIn>;
+
+export const MembershipStatus = __t.object("MembershipStatus", {
+  active: __t.bool(),
+  remainingVoiceCredits: __t.u32(),
+});
+export type MembershipStatus = __Infer<typeof MembershipStatus>;
+
+export const MembershipVoiceGrant = __t.object("MembershipVoiceGrant", {
+  eventId: __t.string(),
+  voiceMinutes: __t.u32(),
+  voiceSeats: __t.u32(),
+});
+export type MembershipVoiceGrant = __Infer<typeof MembershipVoiceGrant>;
+
+export const MembershipVoiceUsage = __t.object("MembershipVoiceUsage", {
+  accountId: __t.string(),
+  month: __t.u32(),
+  count: __t.u32(),
+});
+export type MembershipVoiceUsage = __Infer<typeof MembershipVoiceUsage>;
+
 export const Participant = __t.object("Participant", {
   id: __t.u64(),
   eventId: __t.string(),
@@ -84,6 +167,12 @@ export const Participant = __t.object("Participant", {
   joinedAt: __t.timestamp(),
 });
 export type Participant = __Infer<typeof Participant>;
+
+export const ReportDeliveryService = __t.object("ReportDeliveryService", {
+  id: __t.u8(),
+  identity: __t.identity(),
+});
+export type ReportDeliveryService = __Infer<typeof ReportDeliveryService>;
 
 export const Segment = __t.object("Segment", {
   startMinute: __t.u16(),
@@ -104,4 +193,18 @@ export const SweepTimer = __t.object("SweepTimer", {
   scheduledAt: __t.scheduleAt(),
 });
 export type SweepTimer = __Infer<typeof SweepTimer>;
+
+export const VoiceSeatProof = __t.object("VoiceSeatProof", {
+  identity: __t.string(),
+  eventCreatedAt: __t.string(),
+});
+export type VoiceSeatProof = __Infer<typeof VoiceSeatProof>;
+
+export const VoiceSeatProofWithEntitlements = __t.object("VoiceSeatProofWithEntitlements", {
+  identity: __t.string(),
+  eventCreatedAt: __t.string(),
+  voiceMinutes: __t.u32(),
+  voiceSeats: __t.u32(),
+});
+export type VoiceSeatProofWithEntitlements = __Infer<typeof VoiceSeatProofWithEntitlements>;
 

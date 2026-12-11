@@ -6,5 +6,32 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all procedure arg schemas
+import * as ClaimEmailReportsProcedure from "../claim_email_reports_procedure";
+import * as ConfirmEmailReportProcedure from "../confirm_email_report_procedure";
+import * as CreateEventWithOptionsProcedure from "../create_event_with_options_procedure";
+import * as FinishEmailReportProcedure from "../finish_email_report_procedure";
+import * as GetMembershipProcedure from "../get_membership_procedure";
+import * as GetReportConfigurationProcedure from "../get_report_configuration_procedure";
+import * as SignInMembershipProcedure from "../sign_in_membership_procedure";
+import * as VerifyVoiceSeatProcedure from "../verify_voice_seat_procedure";
+import * as VerifyVoiceSeatWithEntitlementsProcedure from "../verify_voice_seat_with_entitlements_procedure";
 
+export type ClaimEmailReportsArgs = __Infer<typeof ClaimEmailReportsProcedure.params>;
+export type ClaimEmailReportsResult = __Infer<typeof ClaimEmailReportsProcedure.returnType>;
+export type ConfirmEmailReportArgs = __Infer<typeof ConfirmEmailReportProcedure.params>;
+export type ConfirmEmailReportResult = __Infer<typeof ConfirmEmailReportProcedure.returnType>;
+export type CreateEventWithOptionsArgs = __Infer<typeof CreateEventWithOptionsProcedure.params>;
+export type CreateEventWithOptionsResult = __Infer<typeof CreateEventWithOptionsProcedure.returnType>;
+export type FinishEmailReportArgs = __Infer<typeof FinishEmailReportProcedure.params>;
+export type FinishEmailReportResult = __Infer<typeof FinishEmailReportProcedure.returnType>;
+export type GetMembershipArgs = __Infer<typeof GetMembershipProcedure.params>;
+export type GetMembershipResult = __Infer<typeof GetMembershipProcedure.returnType>;
+export type GetReportConfigurationArgs = __Infer<typeof GetReportConfigurationProcedure.params>;
+export type GetReportConfigurationResult = __Infer<typeof GetReportConfigurationProcedure.returnType>;
+export type SignInMembershipArgs = __Infer<typeof SignInMembershipProcedure.params>;
+export type SignInMembershipResult = __Infer<typeof SignInMembershipProcedure.returnType>;
+export type VerifyVoiceSeatArgs = __Infer<typeof VerifyVoiceSeatProcedure.params>;
+export type VerifyVoiceSeatResult = __Infer<typeof VerifyVoiceSeatProcedure.returnType>;
+export type VerifyVoiceSeatWithEntitlementsArgs = __Infer<typeof VerifyVoiceSeatWithEntitlementsProcedure.params>;
+export type VerifyVoiceSeatWithEntitlementsResult = __Infer<typeof VerifyVoiceSeatWithEntitlementsProcedure.returnType>;
 

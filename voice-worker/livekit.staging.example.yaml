@@ -1,0 +1,7 @@
+# Merge into the staging LiveKit server configuration; this is not a complete server config.
+room:
+  auto_create: false
+  enabled_codecs:
+    - mime: audio/opus
+token_revocation:
+  enabled: true

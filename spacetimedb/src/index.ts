@@ -1,5 +1,18 @@
-import { ScheduleAt } from 'spacetimedb';
+import { ConnectionId, ScheduleAt } from 'spacetimedb';
 import { SenderError, schema, table, t, type InferSchema, type ReducerCtx } from 'spacetimedb/server';
+import {
+  attachMembership,
+  deleteMemberVoiceGrant,
+  detachMembership,
+  membershipTables,
+  readMembership,
+  readVoiceEntitlements,
+  reserveMemberVoice,
+} from './membership';
+import {
+  claimReports, confirmReport, finishReport, reportConfigured, reportTables,
+  requestEmailReport, snapshotEmailReport, sweepEmailReports,
+} from './reports';
 
 /**
  * A contiguous run of available time, expressed in minutes from the
@@ -78,7 +91,10 @@ const sessionConnection = table(
   {
     name: 'session_connection',
     public: true,
-    indexes: [{ accessor: 'by_event', algorithm: 'btree', columns: ['eventId'] }],
+    indexes: [
+      { accessor: 'by_event', algorithm: 'btree', columns: ['eventId'] },
+      { accessor: 'by_identity', algorithm: 'btree', columns: ['identity'] },
+    ],
   },
   {
     connectionId: t.connectionId().primaryKey(),
@@ -215,6 +231,33 @@ const inkRate = table(
 const INK_HISTORY = 320n;
 const INK_MAX_COORDINATE = 1000;
 
+const chatMessage = table(
+  {
+    name: 'chat_message',
+    indexes: [{ accessor: 'by_event', algorithm: 'btree', columns: ['eventId'] }],
+  },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    eventId: t.string(),
+    identity: t.identity(),
+    body: t.string(),
+    sentAt: t.timestamp(),
+  }
+);
+
+// Shared across an identity's tabs, and retained even when its seat is removed.
+const chatRate = table(
+  {
+    name: 'chat_rate',
+    indexes: [{ accessor: 'by_event', algorithm: 'btree', columns: ['eventId'] }],
+  },
+  { key: t.string().primaryKey(), eventId: t.string(), sentAt: t.timestamp() }
+);
+
+const CHAT_HISTORY = 100;
+const CHAT_MAX_LENGTH = 500;
+const CHAT_SEND_INTERVAL_MICROS = 1_000_000n;
+
 const spacetimedb = schema({
   event,
   participant,
@@ -227,8 +270,123 @@ const spacetimedb = schema({
   inkBatch,
   inkBoard,
   inkRate,
+  chatMessage,
+  chatRate,
+  ...membershipTables,
+  ...reportTables,
 });
 export default spacetimedb;
+
+/** Views have no connection ID in 2.10, so scope reads to currently seated identities. */
+export const meetingChat = spacetimedb.view(
+  { name: 'meeting_chat', public: true },
+  t.array(chatMessage.rowType),
+  ctx => {
+    const eventIds = new Set<string>();
+    for (const seat of ctx.db.sessionConnection.by_identity.filter(ctx.sender)) {
+      eventIds.add(seat.eventId);
+    }
+    return [...eventIds].flatMap(eventId => [...ctx.db.chatMessage.by_event.filter(eventId)]);
+  }
+);
+
+/** The HTTP caller must present the bearer for the exact live connection's identity. */
+export const verifyVoiceSeat = spacetimedb.procedure(
+  { name: 'verify_voice_seat' },
+  { eventId: t.string(), connectionId: t.string() },
+  t.object('VoiceSeatProof', { identity: t.string(), eventCreatedAt: t.string() }),
+  (ctx, { eventId, connectionId }) => {
+    const denied = { identity: '', eventCreatedAt: '' };
+    if (!/^[0-9a-f]{32}$/.test(connectionId)) return denied;
+    return ctx.withTx(tx => {
+      const seat = tx.db.sessionConnection.connectionId.find(ConnectionId.fromString(connectionId));
+      if (!seat || seat.eventId !== eventId || !seat.identity.equals(ctx.sender)) return denied;
+      const event = tx.db.event.id.find(eventId);
+      if (!event) return denied;
+      return {
+        identity: ctx.sender.toHexString(),
+        eventCreatedAt: event.createdAt.microsSinceUnixEpoch.toString(),
+      };
+    });
+  }
+);
+
+/** Same seat validation as the legacy proof, with the event's immutable voice grant. */
+export const verifyVoiceSeatWithEntitlements = spacetimedb.procedure(
+  { name: 'verify_voice_seat_with_entitlements' },
+  { eventId: t.string(), connectionId: t.string() },
+  t.object('VoiceSeatProofWithEntitlements', {
+    identity: t.string(),
+    eventCreatedAt: t.string(),
+    voiceMinutes: t.u32(),
+    voiceSeats: t.u32(),
+  }),
+  (ctx, { eventId, connectionId }) => {
+    const denied = { identity: '', eventCreatedAt: '', voiceMinutes: 0, voiceSeats: 0 };
+    if (!/^[0-9a-f]{32}$/.test(connectionId)) return denied;
+    return ctx.withTx(tx => {
+      const seat = tx.db.sessionConnection.connectionId.find(ConnectionId.fromString(connectionId));
+      if (!seat || seat.eventId !== eventId || !seat.identity.equals(ctx.sender)) return denied;
+      const event = tx.db.event.id.find(eventId);
+      if (!event) return denied;
+      return {
+        identity: ctx.sender.toHexString(),
+        eventCreatedAt: event.createdAt.microsSinceUnixEpoch.toString(),
+        ...readVoiceEntitlements(tx, eventId),
+      };
+    });
+  }
+);
+
+export const getMembership = spacetimedb.procedure(
+  { name: 'get_membership' },
+  {},
+  t.object('MembershipStatus', { active: t.bool(), remainingVoiceCredits: t.u32() }),
+  ctx => ctx.withTx(readMembership)
+);
+
+/** A procedure keeps the raw secret out of the reducer input commitlog. */
+export const signInMembership = spacetimedb.procedure(
+  { name: 'sign_in_membership' },
+  { code: t.string() },
+  t.bool(),
+  (ctx, { code }) => ctx.withTx(tx => attachMembership(tx, code))
+);
+
+export const signOutMembership = spacetimedb.reducer(
+  { name: 'sign_out_membership' },
+  {},
+  ctx => detachMembership(ctx)
+);
+
+export const sendMeetingChat = spacetimedb.reducer(
+  { eventId: t.string(), body: t.string() },
+  (ctx, { eventId, body }) => {
+    const seat = ctx.connectionId && ctx.db.sessionConnection.connectionId.find(ctx.connectionId);
+    if (!seat || seat.eventId !== eventId || !seat.identity.equals(ctx.sender)) {
+      throw new SenderError('Join the meeting before sending messages.');
+    }
+    if (body.length > CHAT_MAX_LENGTH || !body.trim()) {
+      throw new SenderError(`Enter a message of 1–${CHAT_MAX_LENGTH} characters.`);
+    }
+
+    const key = `${ctx.sender.toHexString()}:${eventId}`;
+    const rate = ctx.db.chatRate.key.find(key);
+    if (rate && ctx.timestamp.microsSinceUnixEpoch - rate.sentAt.microsSinceUnixEpoch < CHAT_SEND_INTERVAL_MICROS) {
+      throw new SenderError('Please wait a second before sending another message.');
+    }
+    const nextRate = { key, eventId, sentAt: ctx.timestamp };
+    if (rate) ctx.db.chatRate.key.update(nextRate);
+    else ctx.db.chatRate.insert(nextRate);
+
+    const previous = [...ctx.db.chatMessage.by_event.filter(eventId)];
+    if (previous.length >= CHAT_HISTORY) {
+      const oldest = previous.reduce((a, b) => a.id < b.id ? a : b);
+      ctx.db.chatMessage.id.delete(oldest.id);
+    }
+    ctx.db.chatMessage.insert({ id: 0n, eventId, identity: ctx.sender, body: body.trim(), sentAt: ctx.timestamp });
+  }
+);
 
 const MINUTES_PER_DAY = 1440;
 const DAYS_PER_WEEK = 7;
@@ -384,6 +542,13 @@ function deleteSession(ctx: any, eventId: string) {
   }
   ctx.db.inkBoard.eventId.delete(eventId);
   ctx.db.inkDisabledEvent.eventId.delete(eventId);
+  for (const message of [...ctx.db.chatMessage.by_event.filter(eventId)]) {
+    ctx.db.chatMessage.id.delete(message.id);
+  }
+  for (const rate of [...ctx.db.chatRate.by_event.filter(eventId)]) {
+    ctx.db.chatRate.key.delete(rate.key);
+  }
+  deleteMemberVoiceGrant(ctx, eventId);
   ctx.db.event.id.delete(eventId);
 }
 
@@ -524,6 +689,37 @@ export const createEvent = spacetimedb.reducer(eventCreationParams, (ctx, args) 
 export const createEventWithoutInk = spacetimedb.reducer(eventCreationParams, (ctx, args) => {
   insertEvent(ctx, args, false);
 });
+
+/** Keep email out of reducer arguments (which are in the durable reducer log). */
+export const createEventWithOptions = spacetimedb.procedure(
+  { name: 'create_event_with_options' },
+  { ...eventCreationParams, inkEnabled: t.bool(), memberVoice: t.bool(), reportEmail: t.string(), reportOffsetMinutes: t.i16() },
+  t.string(),
+  (ctx, args) => {
+    try {
+      ctx.withTx(tx => {
+        insertEvent(tx, args, args.inkEnabled);
+        const id = args.id.trim();
+        if (args.memberVoice) reserveMemberVoice(tx, id);
+        if (args.reportEmail) requestEmailReport(tx, id, args.reportEmail, args.reportOffsetMinutes);
+      });
+      return '';
+    } catch (error) {
+      if (error instanceof SenderError) return error.message;
+      throw error;
+    }
+  }
+);
+
+export const getReportConfiguration = spacetimedb.procedure({ name: 'get_report_configuration' }, {}, t.bool(),
+  ctx => ctx.withTx(reportConfigured));
+export const claimEmailReports = spacetimedb.procedure({ name: 'claim_email_reports' }, {}, t.array(t.string()),
+  ctx => ctx.withTx(claimReports));
+export const confirmEmailReport = spacetimedb.procedure({ name: 'confirm_email_report' }, { reportId: t.string() }, t.bool(),
+  (ctx, { reportId }) => ctx.withTx(tx => confirmReport(tx, reportId)));
+export const finishEmailReport = spacetimedb.procedure({ name: 'finish_email_report' },
+  { jobId: t.string(), leaseId: t.string(), outcome: t.string() }, t.bool(),
+  (ctx, args) => ctx.withTx(tx => finishReport(tx, args.jobId, args.leaseId, args.outcome)));
 
 /**
  * Takes a seat in an event, called by every client as soon as it opens one.
@@ -787,7 +983,9 @@ export const sweepEmptySessions = spacetimedb.reducer({ timer: sweepTimer.rowTyp
     }
 
     if (now - row.emptySince.microsSinceUnixEpoch >= EMPTY_GRACE_MICROS) {
+      snapshotEmailReport(ctx, row, ctx.db.availability.by_event.filter(row.id));
       deleteSession(ctx, row.id);
     }
   }
+  sweepEmailReports(ctx);
 });

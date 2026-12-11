@@ -88,6 +88,91 @@ The site is a Vite SPA served from `https://<user>.github.io/scheduler/`, which 
 
 `.github/workflows/deploy-pages.yml` builds and publishes on a push to `master` or `main`. It needs switching on once: **Settings → Pages → Source: GitHub Actions**. The production host and database come from `.env.production` (committed, no secrets), so the workflow itself never carries deployment configuration.
 
+## Meeting chat and voice staging
+
+Text chat uses a private SpacetimeDB table and a live-seat-filtered view. Each event keeps its latest 100 messages until the event is swept; sending is limited to one message per second per identity per event. Existing event data does not need to be deleted to add chat.
+
+Voice is optional: the frontend shows it as unconfigured unless `VITE_VOICE_WORKER_URL` is set at build time. The Worker verifies the caller's current SpacetimeDB connection and event, issues short-lived microphone-only room credentials, and stores the meeting's cumulative 300-second budget in a Durable Object. A solo member waits outside LiveKit. Two active media connections start the clock; dropping below two closes that room generation and pauses the clock. Resuming creates a new LiveKit room with the same remaining budget. The timer is approximate at UI/network boundaries; a Worker alarm enforces the cutoff rather than relying on browsers. No recording or transcription is configured.
+
+### Stage without touching production
+
+1. Use a dedicated LiveKit Build project. Under its settings, **disable automatic creation on participant join** so an old credential cannot recreate a deleted room. Keep the project URL and the server-sensitive `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in an ignored file such as `.env.voice.local` (mode `0600`) or a secret manager. **Never put them in the tracked `.env.local`, a `VITE_*` variable, or the frontend deployment.**
+2. Publish to the approved staging database if needed:
+   ```sh
+   spacetime publish naifs-scheduler-chat-staging --module-path spacetimedb \
+     --server maincloud --yes=remote --delete-data=never
+   ```
+3. For local integration, put the three LiveKit settings in ignored `voice-worker/.dev.vars.staging` together with `STDB_HTTP_URL=https://maincloud.spacetimedb.com`, `STDB_DATABASE=naifs-scheduler-chat-staging`, and `VOICE_ALLOWED_ORIGIN=http://127.0.0.1:5178`. Install and run the Worker:
+   ```sh
+   pnpm --dir voice-worker install --frozen-lockfile
+   pnpm --dir voice-worker test
+   pnpm --dir voice-worker check
+   pnpm --dir voice-worker exec wrangler dev --env staging --port 8787
+   ```
+   In another terminal, build and serve the frontend for that origin:
+   ```sh
+   VITE_SPACETIMEDB_HOST=wss://maincloud.spacetimedb.com \
+     VITE_SPACETIMEDB_DB_NAME=naifs-scheduler-chat-staging \
+     VITE_VOICE_WORKER_URL=http://127.0.0.1:8787 pnpm run build
+   pnpm exec vite preview --host 127.0.0.1 --port 5178
+   ```
+4. To use a public webhook, sign in with Wrangler on the intended **Workers Free** account (`pnpm --dir voice-worker exec wrangler login`, then `whoami`). Put the actual staging `STDB_HTTP_URL`, `STDB_DATABASE`, `LIVEKIT_URL`, and exact `VOICE_ALLOWED_ORIGIN` in the staging Wrangler variables (the origin excludes any `/scheduler/` path). Deploy `--env staging` with `wrangler deploy --secrets-file <private-file-containing-only-the-two-LiveKit-credentials>`. In LiveKit, register `<worker-url>/webhooks/livekit`, signed by that key, and send a test event. The frontend can stay on GitHub Pages. Don't point production at the staging Worker or database.
+
+### Run repeatable checks
+
+```sh
+MEETING_CHAT_CHECK_URI=https://maincloud.spacetimedb.com \
+  MEETING_CHAT_CHECK_DB=naifs-scheduler-chat-staging \
+  MEETING_CHAT_CHECK_ALLOW_STAGING=1 node scripts/check-meeting-chat.mjs
+pnpm exec playwright install chromium
+SPACETIMEDB_URI=wss://maincloud.spacetimedb.com \
+  SPACETIMEDB_DATABASE=naifs-scheduler-chat-staging \
+  CHAT_TEST_SITE=http://127.0.0.1:5178/scheduler/ node scripts/run-chat-browser-check.mjs
+```
+
+The database check accepts `MEETING_CHAT_CHECK_EXPIRY=1` to wait for the event sweep. The browser check defaults to pause/resume and microphone controls; set `CHAT_TEST_FULL_BUDGET=1` to also wait out the full call and verify chat still works, or `CHAT_TEST_TEXT_ONLY=1` to check just the live text stream. Local Worker tests can exercise the LiveKit room-roster fallback, but the signed webhook path needs a public staging deployment to verify real delivery.
+
+## Memberships and end-of-meeting emails
+
+Guests do not sign up and keep the same features, including the five-minute, 12-seat voice allowance. The **Already a member?** panel attaches a manually provisioned account to the current browser identity using a 32-byte random access code. A member can use the same code on another device; both share one account and the same quota. There is no checkout, self-registration, or payment collection.
+
+### Provision a member (database owner only)
+
+Use the authenticated database owner, your target server, and the exact database name. `--no-config` is important: this repository's default database is production. Start with a disposable staging database. Do not log the raw code or put it in a URL; give it privately to the member. The DB stores its hash.
+
+```sh
+DB=scheduler-members-test
+SERVER=http://127.0.0.1:3307
+ACCOUNT_ID=member-001 # choose a stable, opaque ID; don't use an email address
+code=$(openssl rand -hex 32)
+hash=$(printf '%s' "$code" | xxd -r -p | openssl dgst -sha256 -r | cut -d ' ' -f 1)
+expires=$(node -p 'String((Date.now() + 30 * 86400000) * 1000)')
+spacetime sql --no-config --server "$SERVER" "$DB" \
+  "INSERT INTO membership_account (id, code_hash, expires_at_micros, revoked) VALUES ('$ACCOUNT_ID', '$hash', $expires, false)"
+# Retrieve the raw $code in your own private shell to deliver it once; then unset it.
+```
+
+Extend `expires_at_micros` on renewal; revoke with `UPDATE membership_account SET revoked = true WHERE id = 'member-001'`. For recovery or reactivation, generate a fresh code and update `code_hash`, expiry, and `revoked` while keeping the account ID to preserve the month's usage. A rotation invalidates earlier browser sign-ins. Existing meetings keep the voice mode already reserved at creation.
+
+### Extended voice economics
+
+On rollout, publish the additive SpacetimeDB module first (the Worker needs the new seat-proof procedure), then the Worker, then the frontend. Do not clear existing event data.
+
+Each active account can reserve **two 15-minute calls per UTC calendar month**, with **six voice seats** and up to six provider-room starts per upgraded meeting. Choose the upgrade when creating a meeting; the credit is consumed then, even if no call takes place. Scheduling seats remain capped at 12. Other meetings use free voice. The clock still runs only while two or more distinct members are connected. Do not enable provider auto-creation or recording.
+
+Using [LiveKit Ship overage rates](https://livekit.com/pricing.md), normal use including up to two minutes of bootstrap per extended meeting budgets roughly 204 participant-minutes ($0.102) per account. At a conservative modeled 128 kb/s per remote audio feed, the full six-way fan-out for two 17-minute rooms is about 0.98 GB ($0.12): roughly **$0.22 total** marginal LiveKit cost with headroom below $0.50 for the [Maincloud metered costs](https://spacetimedb.com/pricing). This is a planning estimate, not a provider billing guarantee; it excludes fixed plan fees and ordinary guest usage. Stay on free plans until usage and the fixed costs justify an upgrade; monitor actual traffic before taking payment. Never promise overage-free pricing on paid provider plans without monitoring or spend limits.
+
+### Enable optional email summaries
+
+Emails are **opt-in and available to guests**. The first message only verifies the inbox; it includes no meeting details. After explicit confirmation and after the normal empty-room sweep, a second email contains ranked full-slot time windows, daily turnout, and the aggregate weekly availability CSV. It uses the organiser's creation-time UTC offset. Neither message contains chat, names, or an expired meeting URL. Pending jobs expire within 20 hours; confirmed requests wait at most seven days for a meeting to close. Rate caps are 2 requests per browser identity, 1 per recipient, and 35 total per UTC day, plus a global claim cap of 90 per UTC day (retries included). Use [Resend Free](https://resend.com/pricing) and monitor delivery and abuse.
+
+1. Verify a sending domain or dedicated subdomain in Resend (e.g. `notify.naiflohani.com`); no GitHub Pages DNS changes are required for the website itself. Create a sending-only API key for the domain, and keep click tracking off for the confirmation link.
+2. Create a **dedicated, non-owner** identity on the intended SpacetimeDB host (`POST /v1/identity` with no Authorization header creates an identity/token). Keep its bearer as the Worker secret `STDB_REPORT_TOKEN`; do not use your owner bearer. The token is separate from member codes and LiveKit credentials.
+3. In the staging Worker, set `REPORT_FROM_EMAIL` to a verified sender and `REPORT_PUBLIC_URL` to the Worker HTTPS origin. Store `RESEND_API_KEY`, `STDB_REPORT_TOKEN`, and a fresh `REPORT_LINK_SECRET` (e.g. `openssl rand -hex 32`) as Wrangler secrets. Deploy the cron/confirmation route in this order before enabling email. Keep the database id, sender, public origin and link secret stable while jobs are pending; rotate the link secret if recreating the database. Keep Worker invocation logging off for this route.
+4. After verifying config, use the database owner to enable reports with `INSERT INTO report_delivery_service (id, identity) VALUES (1, 0x<service-identity-hex>)` through `spacetime sql --no-config --server "$SERVER" "$DB"`. The identity is not the bearer. `DELETE FROM report_delivery_service WHERE id = 1` disables new requests and stops the sender. The email field shows when this delegation is enabled. Test with a staging inbox you control before opening it to guests.
+
+To run the membership/report integration check, publish the module to a fresh loopback database named `scheduler-members-test` on port `3307`, then run `node scripts/check-members-and-reports.mjs`. Use `MEMBER_CHECK_EXPIRY=1` to also wait for event expiry. The test uses fake email addresses; the Worker test suite exercises the provider contract without sending mail.
+
 ## Making a change
 
 1. **Backend** — edit `spacetimedb/src/index.ts`, then:

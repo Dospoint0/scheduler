@@ -5,6 +5,8 @@ import { useSpacetimeDB, useTable } from 'spacetimedb/react';
 import { DayCard } from '@/components/availability/DayCard';
 import { SessionBar } from '@/components/availability/SessionBar';
 import { MeetingInk } from '@/components/MeetingInk';
+import { MeetingTextChat } from '@/components/MeetingTextChat';
+import { MeetingVoiceChat } from '@/components/MeetingVoiceChat';
 import { SiteHeader } from '@/components/SiteHeader';
 import { Button } from '@/components/ui/button';
 import { buildBoardModel, type AvailabilityRow } from '@/lib/board';
@@ -521,6 +523,24 @@ export default function EventPage() {
                 ))}
               </div>
             </section>
+
+            <div className='grid gap-4 lg:grid-cols-[2fr_1fr]'>
+              <MeetingTextChat
+                key={event.id}
+                eventId={event.id}
+                identity={myIdentity}
+                connection={connection}
+                seated={seated && isActive}
+                names={names}
+              />
+              <MeetingVoiceChat
+                key={`${event.id}:${connection?.connectionId?.toHexString() ?? ''}:${seated && isActive}`}
+                eventId={event.id}
+                connectionId={seated && isActive ? connection?.connectionId?.toHexString() : undefined}
+                token={seated && isActive ? connection?.token : undefined}
+                names={names}
+              />
+            </div>
 
             <MeetingInk
               key={event.id}

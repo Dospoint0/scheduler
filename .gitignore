@@ -8,3 +8,9 @@ spacetime.local.json
 .aider*
 
 tsconfig.tsbuildinfo
+
+# Server-side credentials; never bundle these with Vite.
+.env.voice.local
+.dev.vars
+.dev.vars.*
+.wrangler/

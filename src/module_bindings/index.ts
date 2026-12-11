@@ -39,16 +39,28 @@ import CreateEventWithoutInkReducer from "./create_event_without_ink_reducer";
 import JoinSessionReducer from "./join_session_reducer";
 import KickParticipantReducer from "./kick_participant_reducer";
 import PaintInkReducer from "./paint_ink_reducer";
+import SendMeetingChatReducer from "./send_meeting_chat_reducer";
 import SetDayAvailabilityReducer from "./set_day_availability_reducer";
 import SetParticipantNameReducer from "./set_participant_name_reducer";
+import SignOutMembershipReducer from "./sign_out_membership_reducer";
 
 // Import all procedure arg schemas
+import * as ClaimEmailReportsProcedure from "./claim_email_reports_procedure";
+import * as ConfirmEmailReportProcedure from "./confirm_email_report_procedure";
+import * as CreateEventWithOptionsProcedure from "./create_event_with_options_procedure";
+import * as FinishEmailReportProcedure from "./finish_email_report_procedure";
+import * as GetMembershipProcedure from "./get_membership_procedure";
+import * as GetReportConfigurationProcedure from "./get_report_configuration_procedure";
+import * as SignInMembershipProcedure from "./sign_in_membership_procedure";
+import * as VerifyVoiceSeatProcedure from "./verify_voice_seat_procedure";
+import * as VerifyVoiceSeatWithEntitlementsProcedure from "./verify_voice_seat_with_entitlements_procedure";
 
 // Import all table schema definitions
 import AvailabilityRow from "./availability_table";
 import EventRow from "./event_table";
 import InkBatchRow from "./ink_batch_table";
 import InkDisabledEventRow from "./ink_disabled_event_table";
+import MeetingChatRow from "./meeting_chat_table";
 import ParticipantRow from "./participant_table";
 import SessionConnectionRow from "./session_connection_table";
 
@@ -132,11 +144,21 @@ const tablesSchema = __schema({
       { accessor: 'by_event', name: 'session_connection_event_id_idx_btree', algorithm: 'btree', columns: [
         'eventId',
       ] },
+      { accessor: 'by_identity', name: 'session_connection_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
     ],
     constraints: [
       { name: 'session_connection_connection_id_key', constraint: 'unique', columns: ['connectionId'] },
     ],
   }, SessionConnectionRow),
+  meetingChat: __table({
+    name: 'meeting_chat',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MeetingChatRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -146,12 +168,23 @@ const reducersSchema = __reducers(
   __reducerSchema("join_session", JoinSessionReducer),
   __reducerSchema("kick_participant", KickParticipantReducer),
   __reducerSchema("paint_ink", PaintInkReducer),
+  __reducerSchema("send_meeting_chat", SendMeetingChatReducer),
   __reducerSchema("set_day_availability", SetDayAvailabilityReducer),
   __reducerSchema("set_participant_name", SetParticipantNameReducer),
+  __reducerSchema("sign_out_membership", SignOutMembershipReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
 const proceduresSchema = __procedures(
+  __procedureSchema("claim_email_reports", ClaimEmailReportsProcedure.params, ClaimEmailReportsProcedure.returnType),
+  __procedureSchema("confirm_email_report", ConfirmEmailReportProcedure.params, ConfirmEmailReportProcedure.returnType),
+  __procedureSchema("create_event_with_options", CreateEventWithOptionsProcedure.params, CreateEventWithOptionsProcedure.returnType),
+  __procedureSchema("finish_email_report", FinishEmailReportProcedure.params, FinishEmailReportProcedure.returnType),
+  __procedureSchema("get_membership", GetMembershipProcedure.params, GetMembershipProcedure.returnType),
+  __procedureSchema("get_report_configuration", GetReportConfigurationProcedure.params, GetReportConfigurationProcedure.returnType),
+  __procedureSchema("sign_in_membership", SignInMembershipProcedure.params, SignInMembershipProcedure.returnType),
+  __procedureSchema("verify_voice_seat", VerifyVoiceSeatProcedure.params, VerifyVoiceSeatProcedure.returnType),
+  __procedureSchema("verify_voice_seat_with_entitlements", VerifyVoiceSeatWithEntitlementsProcedure.params, VerifyVoiceSeatWithEntitlementsProcedure.returnType),
 );
 
 /** The remote SpacetimeDB module schema, both runtime and type information. */

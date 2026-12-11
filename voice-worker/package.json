@@ -1,0 +1,19 @@
+{
+  "name": "scheduler-voice-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "livekit-server-sdk": "^2.20.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@types/node": "^24.19.4",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "wrangler": "^4.171.0"
+  }
+}

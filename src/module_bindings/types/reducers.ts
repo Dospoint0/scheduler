@@ -11,14 +11,18 @@ import CreateEventWithoutInkReducer from "../create_event_without_ink_reducer";
 import JoinSessionReducer from "../join_session_reducer";
 import KickParticipantReducer from "../kick_participant_reducer";
 import PaintInkReducer from "../paint_ink_reducer";
+import SendMeetingChatReducer from "../send_meeting_chat_reducer";
 import SetDayAvailabilityReducer from "../set_day_availability_reducer";
 import SetParticipantNameReducer from "../set_participant_name_reducer";
+import SignOutMembershipReducer from "../sign_out_membership_reducer";
 
 export type CreateEventParams = __Infer<typeof CreateEventReducer>;
 export type CreateEventWithoutInkParams = __Infer<typeof CreateEventWithoutInkReducer>;
 export type JoinSessionParams = __Infer<typeof JoinSessionReducer>;
 export type KickParticipantParams = __Infer<typeof KickParticipantReducer>;
 export type PaintInkParams = __Infer<typeof PaintInkReducer>;
+export type SendMeetingChatParams = __Infer<typeof SendMeetingChatReducer>;
 export type SetDayAvailabilityParams = __Infer<typeof SetDayAvailabilityReducer>;
 export type SetParticipantNameParams = __Infer<typeof SetParticipantNameReducer>;
+export type SignOutMembershipParams = __Infer<typeof SignOutMembershipReducer>;
 
