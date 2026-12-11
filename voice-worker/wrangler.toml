@@ -53,7 +53,7 @@ crons = ["*/5 * * * *"]
 STDB_HTTP_URL = "https://maincloud.spacetimedb.com"
 STDB_DATABASE = "naifs-scheduler"
 # Exact page origin, without the /scheduler/ path.
-VOICE_ALLOWED_ORIGIN = "https://dospoint0.github.io"
+VOICE_ALLOWED_ORIGIN = "https://naiflohani.com"
 # Keep the sender, public URL and database stable while email jobs are pending.
 REPORT_FROM_EMAIL = "Some Time Next Week <noreply@notify.naiflohani.com>"
 REPORT_PUBLIC_URL = "https://scheduler-api.naiflohani.com"

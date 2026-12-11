@@ -80,7 +80,7 @@ The bar layouts (`WIDE_LAYOUT`, `COMPACT_LAYOUT`) and the colour ramp live in `s
 
 ## Publishing to GitHub Pages
 
-The site is a Vite SPA served from `https://<user>.github.io/scheduler/`, which is a subdirectory rather than a domain root, so three things are set up for it:
+The site is a Vite SPA served from `https://naiflohani.com/scheduler/` (the custom domain is inherited from the `dospoint0.github.io` user-site repo, so this repo must not set its own), which is a subdirectory rather than a domain root, so three things are set up for it:
 
 - `vite.config.ts` sets `base: '/scheduler/'`. **It must match the repository name** — rename the repo and this is the one line to change.
 - `src/main.tsx` passes that same base to `BrowserRouter` as its `basename` (via `import.meta.env.BASE_URL`), so `/event/<id>` still matches under the prefix.
