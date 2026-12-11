@@ -1,12 +1,15 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Identity } from 'spacetimedb';
 import { SpacetimeDBProvider } from 'spacetimedb/react';
 import { DbConnection, ErrorContext } from './module_bindings/index.ts';
-import EventPage from './pages/EventPage.tsx';
-import LandingPage from './App2.tsx';
 import './index.css'
+
+// Each page is its own chunk: someone opening a shared event link never
+// downloads the landing page, and the landing page never loads the board.
+const LandingPage = lazy(() => import('./App2.tsx'));
+const EventPage = lazy(() => import('./pages/EventPage.tsx'));
 
 const HOST = import.meta.env.VITE_SPACETIMEDB_HOST ?? 'ws://localhost:3000';
 const DB_NAME = import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? 'react-ts';
@@ -40,10 +43,12 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SpacetimeDBProvider connectionBuilder={connectionBuilder}>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
-        <Routes>
-          <Route path='/' element={<LandingPage />} />
-          <Route path='/event/:eventId' element={<EventPage />} />
-        </Routes>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path='/' element={<LandingPage />} />
+            <Route path='/event/:eventId' element={<EventPage />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </SpacetimeDBProvider>
   </StrictMode>
