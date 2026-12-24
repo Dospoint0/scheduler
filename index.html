@@ -6,6 +6,29 @@
     <title>Some Time Next Week?</title>
   </head>
   <body>
+    <dialog id="bug-report" aria-labelledby="bug-title">
+      <form>
+        <div class="bug-heading">
+          <h2 id="bug-title">Report a bug</h2>
+          <button type="button" data-dismiss="" aria-label="Close bug report">×</button>
+        </div>
+        <label>Description
+          <textarea required autofocus maxlength="3000" rows="4" placeholder="What did you do? What happened, and what did you expect?"></textarea>
+        </label>
+        <label>Problem type (optional)
+          <select><option value="">Choose a type</option><option>Creating an event</option><option>Availability</option><option>Chat or voice</option><option>Membership</option><option>Layout</option><option>Performance</option><option>Other</option></select>
+        </label>
+        <label><input type="checkbox" checked /> Include recent logs (UTC)</label>
+        <pre tabindex="0" aria-label="Recent logs"></pre>
+        <p>Your description and any included logs go privately to the developer by email. Omit private details and links.</p>
+        <div class="bug-actions">
+          <button type="submit" data-send>Send report</button>
+          <button type="button" data-copy>Copy</button>
+          <button type="button" data-download>Download</button>
+        </div>
+        <output role="status"></output>
+      </form>
+    </dialog>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

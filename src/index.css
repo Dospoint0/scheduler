@@ -481,3 +481,48 @@
 }
 .ink-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ink-score { font-variant-numeric: tabular-nums; }
+
+/* Private bug report */
+#bug-report {
+  --report-radius: 16px;
+  box-sizing: border-box;
+  margin: auto;
+  width: min(32rem, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: clamp(14px, 4vw, 24px);
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--report-radius);
+  box-shadow: 0 20px 70px #0003;
+}
+#bug-report::backdrop { background: rgb(12 15 25 / 55%); }
+#bug-report form { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; font-size: 15px; }
+#bug-report .bug-heading, #bug-report .bug-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#bug-report .bug-heading { justify-content: space-between; }
+#bug-report h2 { margin: 0; font-size: 1.35rem; font-weight: 650; }
+#bug-report :is(select, textarea, pre, button) {
+  box-sizing: border-box;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: min(8px, var(--report-radius));
+  font: inherit;
+  padding: 8px 10px;
+}
+#bug-report :is(textarea, select, pre) { display: block; width: 100%; margin: 5px 0 0; height: auto; }
+#bug-report textarea { resize: vertical; min-height: 5em; }
+#bug-report pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; font: 12px/1.55 monospace; }
+#bug-report :has(> input:not(:checked)) + pre { opacity: .55; }
+#bug-report p, #bug-report output { margin: 0; font-size: .9em; line-height: 1.4; }
+#bug-report output:empty { display: none; }
+#bug-report button { cursor: pointer; font-weight: 600; }
+#bug-report [data-send] { background: var(--primary); color: var(--primary-foreground); }
+#bug-report button:hover { filter: brightness(.91); }
+#bug-report button:disabled { opacity: .65; cursor: wait; }
+#report-bug { cursor: pointer; gap: 0; white-space: pre; }
+@media (max-width: 850px) {
+  #report-bug span { display: none; }
+  #report-bug { text-transform: capitalize; padding-inline: 6px; }
+}

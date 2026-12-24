@@ -1,3 +1,4 @@
+import './bug-report.js';
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -16,6 +17,7 @@ const DB_NAME = import.meta.env.VITE_SPACETIMEDB_DB_NAME ?? 'react-ts';
 const TOKEN_KEY = `${HOST}/${DB_NAME}/auth_token`;
 
 const onConnect = (_conn: DbConnection, identity: Identity, token: string) => {
+  window.dispatchEvent(new CustomEvent("bug:activity", { detail: "connected" }));
   localStorage.setItem(TOKEN_KEY, token);
   console.log(
     'Connected to SpacetimeDB with identity:',
@@ -24,10 +26,12 @@ const onConnect = (_conn: DbConnection, identity: Identity, token: string) => {
 };
 
 const onDisconnect = () => {
+  window.dispatchEvent(new CustomEvent("bug:activity", { detail: "disconnected" }));
   console.log('Disconnected from SpacetimeDB');
 };
 
 const onConnectError = (_ctx: ErrorContext, err: Error) => {
+  window.dispatchEvent(new CustomEvent("bug:activity", { detail: "connection failed" }));
   console.log('Error connecting to SpacetimeDB:', err);
 };
 

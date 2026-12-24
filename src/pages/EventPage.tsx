@@ -372,6 +372,7 @@ export default function EventPage() {
    * explained by the state the tables put the page in, and goes to the console.
    */
   const reportWriteFailure = (label: string, error: unknown) => {
+    window.dispatchEvent(new CustomEvent("bug:activity", { detail: label }));
     console.error(label, error);
     if (isServiceUnavailable(error)) setUnavailable(true);
   };

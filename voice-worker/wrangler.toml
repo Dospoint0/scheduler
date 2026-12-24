@@ -62,3 +62,13 @@ LIVEKIT_URL = "wss://scheduler-vc-0kx25cxl.livekit.cloud"
 [[env.production.durable_objects.bindings]]
 name = "VOICE_SESSIONS"
 class_name = "VoiceSession"
+
+[[env.staging.ratelimits]]
+name = "BUG_LIMIT"
+namespace_id = "73201"
+simple = { limit = 3, period = 60 }
+
+[[env.production.ratelimits]]
+name = "BUG_LIMIT"
+namespace_id = "73202"
+simple = { limit = 3, period = 60 }

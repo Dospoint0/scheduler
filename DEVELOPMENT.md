@@ -206,3 +206,24 @@ The member sign-in card on the landing page is hidden by `SHOW_MEMBER_SIGN_IN` i
    A shape change (new or altered columns or tables) makes SpacetimeDB demand a migration. New tables, and new columns declared with `.default(...)`, are non-breaking; anything else needs `--delete-data`, which deletes every session.
 2. **Client** — edit it and let Vite hot-reload.
 3. **Finish with `npm run check`.** Run `npm run check:session` whenever you touched the module or the session rules: it talks to maincloud and creates a throwaway event that the sweep deletes afterwards. Set `SESSION_CHECK_EXPIRY_WAIT_MS=420000` to sit through the full grace period and assert the deletion.
+
+## Private bug reports
+
+Scheduler, Wallprayer and Spinal Board each bundle their own report dialog. All three post
+to `https://scheduler-api.naiflohani.com/bugs` on explicit submission. The Worker checks
+`VOICE_ALLOWED_ORIGIN` (production `https://naiflohani.com`), fixed app names, a 32 KiB
+JSON limit and field lengths. Keep the clients and `voice-worker/src/bugs.ts` in sync.
+No database migration or GitHub token is needed.
+
+From `voice-worker/`, use the existing verified `REPORT_FROM_EMAIL` and `RESEND_API_KEY`.
+Configure one recipient with `pnpm exec wrangler secret put BUG_REPORT_TO --env production`.
+The address belongs only in Worker secrets and the ignored local production vars file.
+Review the pending Worker changes before deploying via `pnpm exec wrangler deploy --env production`.
+Publish the three Pages builds after the Worker. Test from the real site origin with a
+non-sensitive report and verify inbox arrival. HTTP 202 confirms provider acceptance only.
+
+The rate limit is three attempts per minute per client IP per Cloudflare location. Origin
+checks deter cross-site browser requests but cannot authenticate anonymous senders.
+Monitor sending volume, especially because scheduling mail uses the same provider.
+Removing BUG_REPORT_TO disables intake without disabling offline download or scheduled mail.
+Treat report text as untrusted. Keep request-body logging disabled.

@@ -1,9 +1,10 @@
+import { handleBug, type BugEnv } from './bugs';
 import { DurableObject } from 'cloudflare:workers';
 import { handleMailConfirmation, MAIL_CONFIRM_PATH, runMailCron, type MailEnv } from './mail';
 import { livekit, webhookReceiver, type LiveKitEnv } from './livekit';
 import { Conflict, Session, voiceLimits, type Action, type Actor, type Hook, type State, type VoiceLimits } from './session';
 
-interface Env extends LiveKitEnv, MailEnv {
+interface Env extends LiveKitEnv, MailEnv, BugEnv {
   VOICE_SESSIONS: DurableObjectNamespace;
   STDB_HTTP_URL: string;
   STDB_DATABASE: string;
@@ -149,6 +150,7 @@ export default {
   },
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === '/bugs') return handleBug(request, env);
     if (path === MAIL_CONFIRM_PATH) return handleMailConfirmation(request, env);
     if (path === '/webhooks/livekit') {
       if (request.method !== 'POST') return error(405, 'Method not allowed');

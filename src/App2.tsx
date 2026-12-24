@@ -183,6 +183,7 @@ export default function App() {
           ...args, inkEnabled, memberVoice: useCredit, reportEmail: email, reportOffsetMinutes: currentOffsetMinutes(),
         });
         if (refusal) {
+          window.dispatchEvent(new CustomEvent("bug:activity", { detail: "creation refused" }));
           setCreationError(refusal);
           setCreating(false);
           if (useCredit) void connection.procedures.getMembership({}).then(setMembership).catch(() => {});
@@ -193,10 +194,12 @@ export default function App() {
       } else {
         await connection.reducers.createEventWithoutInk(args);
       }
+      window.dispatchEvent(new CustomEvent("bug:activity", { detail: "created event" }));
       navigate(`/event/${id}`);
     };
     void create().catch((error: unknown) => {
       setCreating(false);
+      window.dispatchEvent(new CustomEvent("bug:activity", { detail: "creation failed" }));
       setCreationError(isServiceUnavailable(error)
         ? SERVICE_UNAVAILABLE_MESSAGE
         : "Couldn’t create the event. Please try again.");

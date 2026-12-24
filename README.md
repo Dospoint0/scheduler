@@ -35,3 +35,15 @@ Replace `src/assets/photos/background.jpg` and rebuild to change the landing pho
 Move the pointer to paint the shared meeting background. On touch screens, tap the background to leave ink. With the canvas focused, use the arrow keys and Space. The **Ink** menu in the lower-right corner can switch to **Watch only** or **Hide all ink**. The live leaderboard estimates how much of the screen each participant owns. Newer ink covers earlier marks, and the meeting keeps a rolling history of recent paint. Turn off **Ink minigame** when creating an event to disable it for everyone in that room.
 
 Publish the updated SpacetimeDB module before deploying the frontend so meeting boards can subscribe to the ink table.
+
+## Reporting bugs
+
+Choose **Report a bug** or press **Ctrl+Shift+.** (**⌘+Shift+.** on Mac).
+Describe how to reproduce the problem and optionally select a category. Review the logs before sending.
+The app keeps up to 40 events in this tab, including connection or load failures and selected actions.
+The preview adds the UTC time, browser version and viewport size. Reloading clears the history and draft.
+
+**Send report** emails the developer privately through the site's Cloudflare Worker and Resend.
+The description goes through as typed, so omit private details. Uncheck **Include recent logs**
+to leave diagnostics out of all three actions. **Copy** and **Download** work locally without sending.
+Email is available on the published site once the Worker is configured.
